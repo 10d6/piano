@@ -86,6 +86,13 @@ the pedal differ from one another and build. Evenly spaced repeats change little
 Try *Struck Again*. As on a grand, keys above E6 have no dampers and ring on
 after release (**Top Dampers** can damp every key instead).
 
+**Dampers.** A key let go keeps ringing until its damper lands (33 ms in the bass to 9 ms at
+the top, as measured on grands), which then takes the strings down to a faint residual ring,
+about 28 dB under the note, that fades at its own measured rate (from the Salamander's
+string-resonance release samples). A half-down sustain pedal (a continuous pedal between about
+10 % and 85 %) leaves the dampers resting lightly, so let-go notes fade more slowly, as on a
+piano; on/off pedals work as before.
+
 **The hammer.** How a key brightens from soft to loud is mostly the felt: a faster hammer
 stays on the string for less time, and its spectrum reaches higher. One spectral corner per key,
 rising with the hammer's speed, explains 70-86 % of how the recordings' partials change with
@@ -241,6 +248,7 @@ python3 -I tools/analyze_modes.py ../salamander tools/salamander.json --procs 2 
 python3 -I tools/analyze_noise.py ../salamander tools/salamander.json tools/salamander_noise.json
 python3 -I tools/analyze_body.py ../salamander tools/salamander.json tools/salamander_body.json
 python3 -I tools/analyze_mech.py ../salamander tools/salamander_mech.json         # key release and pedal noises
+python3 -I tools/analyze_dampers.py ../salamander tools/salamander_dampers.json   # the residual ring after the dampers land (harm*), and when they land
 python3 -I tools/analyze_hammer.py tools/salamander.json tools/salamander_hammer.json   # the hammer's spectrum (from the partials)
 python3 -I tools/analyze_point.py tools/salamander.json tools/salamander_point.json     # each key's strike point (from the partials)
 python3 -I tools/analyze_surface.py     # the hammer's surface curves, from the simulated felt → tools/salamander_surface.json (rerun after hammer_sim.py fit)

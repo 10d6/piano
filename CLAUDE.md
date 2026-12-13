@@ -201,8 +201,20 @@ from CI at milestones.
   Stiffness to 800 %, Resonance to +24 dB with `kCoupling` 0.06 (was 0.015: the one change to the
   default sound, 0.6 dB in a pedalled tail, nothing without the pedal). Every description says
   what lower and higher do and where to listen (`paramInfo` in `ui/layout.json`): keep that up.
-- Known gaps: the dampers' imperfect stop (the `harm*` release samples hold
-  each note's residual ring after its damper lands), half-pedalling. The recordings' late tails on top notes are partly mains hum (50 Hz
+- **Dampers and the half pedal** (`PianoVoice::render`'s stages, `dStage`; docs/MODEL.md, Dampers):
+  the damper lands after `damperDelayMs` (the KB's grands), falls at `damperRate` (a judgment, the
+  same for every partial: KB §10.14) to `damperDepth` below key-up, then the residual rings at
+  `damperRing` (a total). Depth and ring are the `harm*` samples set against the notes at the sfz's
+  own mix (`tools/analyze_dampers.py` → `salamander_dampers.json` → `damper*` in the header). Lesson:
+  `harm*` are the ring left after the damper lands, faded in, not a release recording (their level
+  at the sfz's mix is 22-36 dB under the note whenever the key comes up); their late slope follows
+  each layer's noise floor, so only harmL's first slope is kept. A half pedal scales every added
+  rate by (1 − depth)², in the voices (`ctx.pedal()`) and, from CC64 in `processEvents`, the body
+  and the free strings (`pedalDepthOf` mirrors the kit's mapping: keep them in step). An on/off
+  pedal must stay as before. Voices end at −96 dBFS once landed (`kRingEndDb`). Measure with
+  `tools/measure/dampers.py`; test `half-pedal`. Fast repeats at 14/s rise less in the bass (the
+  damper hasn't landed by the next strike): expected, say so.
+- Known gaps: the damper's own fall rate (not in the recordings). The recordings' late tails on top notes are partly mains hum (50 Hz
   and harmonics) and rumble: don't model those (the mechanics analysis leaves
   the hum's bins out).
 - Mechanical noises (`tools/analyze_mech.py` → `releaseEnv`/`pedal*` tables)
@@ -326,14 +338,11 @@ from CI at milestones.
   and the RT60s to report.
 - Voices read parameters only in `render`, so the strike happens at the
   start of the first render after `start` (`pending`).
-- Kit gaps since closed by synthkit eb45fe0 (not yet used here; piano's renders are
-  bit-identical across the bump): keyboard velocity from where a key is clicked, half-pedalling
-  (`sk.halfPedal`, `ctx.pedal()`), release velocity (`ctx.releaseVelocity()`), greyed-out controls
-  (`enabledWhen`, for Morph), `cc.N` mod sources. Piano's own pedal handling still decides its
-  dampers; wiring these in is separate work.
+- Kit gaps since closed by synthkit eb45fe0: half-pedalling (`sk.halfPedal`, `ctx.pedal()`: used,
+  above). Not yet used: keyboard velocity from where a key is clicked, release velocity
+  (`ctx.releaseVelocity()`), greyed-out controls (`enabledWhen`, for Morph), `cc.N` mod sources.
 - Kit gaps found so far (candidates for synthkit PRs): velocity on the on-screen keyboard and
-  computer keys (always 100), continuous CC64 for
-  half-pedalling (the kit treats it as on/off), release velocity, parameter
+  computer keys (always 100), parameter
   access in `Voice::start`, sostenuto (CC66), an arp flag on the `NoteOn` that `allocateVoice`
   sees (`StartInfo::arp` comes only after the slot is chosen), a way for the page to show that one control
   holds others (Morph: greyed-out knobs), a random seed per LFO that

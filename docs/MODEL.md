@@ -17,6 +17,7 @@ checked against the real piano.
   - [Mechanical noises](#mechanical-noises)
   - [Sympathetic resonance: the free strings](#sympathetic-resonance-the-free-strings)
   - [Voices, dampers and the rest](#voices-dampers-and-the-rest)
+  - [Dampers](#dampers)
 - [Controls on the measured piano](#controls-on-the-measured-piano)
   - [Velocity](#velocity)
   - [Brightness, range and cut](#brightness-range-and-cut)
@@ -131,7 +132,9 @@ them.
 - `pedalD1/2`, `pedalU1/2`: the sustain pedal going down and up (sfz mix −20
   and −19 dB). `pedalD` lasts 6 s, mostly the free strings ringing after the
   dampers lift.
-- `harm*`: each note's residual ring after its damper lands. Not used yet.
+- `harm*` (harmL, harmS, harmV3; every minor third, A0-D#6): each key's residual ring after its
+  damper lands, faded in over its first ~100 ms; the sampler plays it under the note's own 1 s fade
+  at key-up. Measured for the dampers (`analyze_dampers.py`, Dampers below); not played.
 
 Things to know about these recordings:
 
@@ -610,11 +613,14 @@ aftersound decay for a medium strike.
     instead (Restrike, below).
   - A voice holds up to 2048 components.
   - It ends when its total level is under −84 dBFS.
-- **Dampers** take 70 dB/s at A0 rising to 300 dB/s at E6, 3 % faster per
-  partial number. **Dampers** scales them.
+- **Dampers** (below) land after key-up, take the strings down at 70 dB/s at A0 rising to
+  300 dB/s at E6, and leave a residual ring measured from the recordings. **Dampers** scales
+  their rates.
   - Above E6 a grand has no dampers: those notes ring on after release, fading
     as when held. **Top Dampers → All keys** damps every key instead, as many
     digital pianos do.
+- **A voice ends** when its total level is under −84 dBFS, or −96 dBFS once its damper has
+  landed (the residual ring stands 20-35 dB under the note).
 - **Load guard.** When more than 4000 components sound across all voices, the
   floor below which components are dropped rises (by up to 40 dB).
 - **Space.** **Width** is mid/side width. **Reverb** (`space.room`) is how much of the space is
@@ -622,6 +628,73 @@ aftersound decay for a medium strike.
   piano before the reverb existed. The space is in **Space, below**.
 - **Headroom.** Output is the recordings' level −10 dB (`kTrimDb`); one loud
   recorded note peaks near 0 dBFS.
+
+### Dampers
+
+After key-up (`PianoVoice::render`, `updatePoles`; the tables are `damper*` in the header, from
+`tools/analyze_dampers.py` → `tools/salamander_dampers.json`):
+
+1. **The damper lands** after `damperDelayMs`: 33 ms at A0 to 9 ms from C#6, the grands' measured
+   delay (instrument-research KB §10.13: the VCSL Steinway B's and Kawai's release samples,
+   CC0). Until then the strings ring on. (The body's ring and the free strings are damped at
+   key-up, as before.)
+2. **It falls** at `damperRate` (70 dB/s at A0 to 300 dB/s at E6, a judgment within the grands'
+   measured 50-215 dB/s), the same for every partial: on five measured pianos the damped fall is
+   flat across partials 1-8 within ±20 % (KB §10.14). It was 3 % faster per partial number.
+3. **Until `damperDepth` below key-up** (24-34 dB by key after smoothing, median 28), then the
+   **residual ring** fades at `damperRing` (a total rate: each component gets what its own decay
+   lacks of it): 70-99 dB/s in the lowest octave, 42-60 dB/s from F#1 to C4, 34-41 dB/s to D#5,
+   21 dB/s at F#5-A5, 41-52 dB/s at C6-D#6.
+
+What's measured, from the Salamander's `harm*` samples (the sfz's "release string resonances"):
+
+- They are the ring left after the damper lands, not its fall: set against the notes at the sfz's
+  own mix (harmL's −4 dB, velocity tracking 94 % against the notes' 47 %, and its `rt_decay`, the
+  dB per second held, which follows the note's own decay), each stands 22-36 dB below the note at
+  key-up whether the key comes up after 0.5, 1 or 2 s (rt_decay keeps the depth steady). The KB's
+  measured grands leave 20-33 dB at 300 ms. `damperDepth` is that depth (velocity 100, layer 13,
+  partials 1-6 power-summed, the median over the three times).
+- **Their fall**: partials 1-6 power-summed from the peak (after the fade-in) to 6 dB above the
+  floor, fitted by two lines that meet; `damperRing` is harmL's first line (the loudest layer:
+  25-39 dB of it stand clear before the knee). The second line's start follows each layer's noise
+  floor (harmS's knee 12-30 dB, harmV3's 5-29), so it isn't modelled: the residual has one rate.
+  F#5 rings longest (12-14 dB/s in all three layers).
+- **The damper's own fall isn't in them** (they start after it, faded in), so `damperRate` stays
+  a judgment; the delay is the KB's.
+- Smoothed along the keyboard (a running median of three measured keys, then straight lines),
+  held at D#6's above it (for Top Dampers → All keys).
+
+`tools/measure/dampers.py` lines the synth up with harmL where the residual starts (each placed
+`damperDepth` under key-up): synth − recording, median by register, 0.1 / 0.3 / 0.6 s on:
+
+| Keys | +0.1 s | +0.3 s | +0.6 s |
+|---|---|---|---|
+| A0-B2 | −0.1 dB | −2.1 dB | −3.1 dB |
+| C3-B4 | −1.3 | +2.1 | +1.1 |
+| C5-D#6 | +0.3 | +0.5 | −2.2 |
+
+By 1 s most voices have finished (−96 dBFS), where the recordings are near their own floor too.
+Before (no residual), the strings were 10-58 dB under the recording's residual by +0.3 s and gone
+soon after.
+
+**The half pedal** (CC64 between fully up and down; the kit's `sk.halfPedal`, on by default):
+the dampers rest partly on the strings, so every rate they add (fall and residual) is multiplied
+by (1 − depth)², with depth as the kit maps it (0 below 10 %, 1 above 85 %, in proportion
+between). Voices read `ctx.pedal()`; the body's ring and the free strings follow the same depth
+from CC64 in `processEvents` (`pedalDepthOf`, `pedalH`; the bank's `bankH`, change 4), and the free
+strings are driven while their dampers aren't fully down. The stages move on only as fast as the
+strings actually fall, so a key let go under a half pedal and then fully damped lands where it
+should. The pedal's noises and the lift's ring still start when CC64 passes half way. An on/off
+pedal (0/127) behaves exactly as before. Before, a half pedal was down for the body's ring and the
+free strings but up for the voices (the kit releases them below 85 %), so a released chord's
+strings were cut while its ring went on. Test `half-pedal`. Not modelled: a body ring damped at a
+half pedal comes back only with a new strike (its rate can only rise).
+
+**Heard where**: staccato and the ends of phrases (the strings no longer stop dead: a faint ring
+for half a second or so, at 15-60 dB/s); fast repeats, where the damper now lands 22-33 ms after
+key-up in the bass and middle (`notes.py`: at 14/s the old vibration is still there at the next
+strike; every strike stays at its level, but the rise into it is smaller, −2.2…+4.9 dB at 14/s,
+was −0.5…+7.9).
 
 ## Controls on the measured piano
 
@@ -1545,9 +1618,8 @@ fold toggle needed a kit fix (synthkit #26: it rewrote its own title).
 
 ## What isn't modelled (yet)
 
-- **The dampers' imperfect stop.** On a real piano a residual ring continues
-  after the damper lands (the `harm*` samples).
-- **Half-pedalling.** The kit treats CC64 as on/off.
+- **The damper's own fall** (its rate after landing): not in the recordings (Dampers, above); a
+  judgment within the measured grands'.
 - **Sostenuto**, **release velocity.** (The soft pedal is modelled, not measured: above.)
 - **Strings coupling each other** beyond the bank's one-way drive. The bank's
   output doesn't feed back into the voices.
