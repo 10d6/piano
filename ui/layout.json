@@ -369,7 +369,7 @@
     "string.unison": "How far the two or three strings of each note are out of tune with each other: the slow beating in a sustained note, and in the treble the spread of each partial's cluster. 100% is as measured; 0% is a perfectly tuned unison.",
     "string.stretch": "The recorded piano's stretch tuning: low notes flatter and high notes sharper, as a tuner sets a real piano to match its stiff strings. 0% is plain equal temperament.",
     "string.sustain": "How long notes ring. 100% is as measured.",
-    "string.damper": "How long the dampers take to stop a note when you let go of the key. Keys above E6 have no dampers, as on a grand (Top Dampers changes that).",
+    "string.damper": "How long the dampers take to stop a note when you let go of the key: lower stops it sooner, higher lets it ring on longer, both the fall and the faint ring the damper leaves behind. A sustain pedal half down slows them too. Keys above E6 have no dampers, as on a grand (Top Dampers changes that).",
     "space.width": "Stereo width of the two microphones the piano was measured with.",
     "space.room": "How much of the space you hear. The measurements are close-miked, so 0 is the dry piano.",
     "tone.attack": "How long each note takes to swell in at the strike. 100% is as measured for each key, from the recordings.",

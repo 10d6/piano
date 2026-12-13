@@ -207,7 +207,8 @@ each. Run it after any change to the sound.
 | `velocity.py`: even steps; soft→loud changes | even; loudness changes within ~1 dB; the attack brightens from soft to loud within ~4-10 dB of the recordings at 2–8 kHz (A6 still ~10-15 dB short at 2-4 kHz) | match within a few dB |
 | `between.py`: between the partials, mean \|diff\| | 1.7 / 2.2 / 2.7 / 6.5 dB at 0–40 ms / –150 ms / –400 ms / –1 s (before the recorded strike: 4.6 / 3.8 / 3.1 / 6.9) | ≤ ~5 dB to 0.4 s |
 | `mechanics.py`: pedal, release noise | pedal 1.0 dB, release 1.5 dB | ~1–3 dB |
-| `notes.py`: repeats, orderings, release, lifetime, consistency | every restrike rises (≥ 1.2 dB at 14/s; A2-C5 now 2.2-7.9 dB, were 1.3-6.6) but A0's at 14/s (−0.5 dB: the A0 recordings themselves build for ~60 ms, 1.5-1.8 dB louder at 50-68 ms than at 10-40 ms, and now the model does too); strikes steady within ~1.5 dB; the same strike repeated now varies by 0.0-0.1 dB in its first 40 ms from A2 up (was 0.3-1.8 with random noise) | every strike rises (from A1) |
+| `notes.py`: repeats, orderings, release, lifetime, consistency | every strike sounds at its level (steady within ~1.5 dB); the rise into it is 0.8-8.8 dB at 8/s, and at 14/s −2.2 (A0), −0.8 (A1), 0.1-0.3 (A2, C4), 4.9 dB (C5): since the dampers land 22-33 ms after key-up there (measured on grands), a key let go 28 ms before its next strike still rings into it (before: 4.6-12.2 and −0.5-7.9); the same strike repeated varies by 0.0-0.1 dB in its first 40 ms from A2 up | every strike at its level; the rise at 14/s small or below 0 in the bass (the damper hasn't landed) |
+| `dampers.py`: after key-up against `harm*` at the sfz's mix, from where the residual starts | median by register −3.1…+2.1 dB at 0.1-0.6 s on (was 10-58 dB under it by +0.3 s, then gone) | within ~3 dB |
 
 Also:
 
@@ -360,7 +361,8 @@ above 2 kHz per key; MODEL.md has the numbers) and by listening (a page of rende
 | anything | `--check`, and listen to what changed |
 | the sound (engine or data) | + `run_all.py` (the perceptual distance first), `bench-web.cjs`; report both in the PR, with a listening test from `tools/listen/make_test.py` |
 | the interpolation between keys | + `holdout.py --perceptual` over several keys at once, against `neighbour.py` (a real neighbouring key, transposed) |
-| voices, notes, pedal, events | + `stress.py` 300 and 200 overlap, `notes.py` |
+| voices, notes, pedal, events | + `stress.py` 300 and 200 overlap, `notes.py`, `dampers.py` |
+| the dampers (`analyze_dampers.py`) | + `make_header`, build, `dampers.py`, `notes.py` (release, repeats), and listen to staccato and fast repeats |
 | the treble or the noise | + `between.py`, and compare per key at velocity 100 (the on-screen keyboard's) and across layers |
 | a control that changes the model (Hardness, Strike Point) | + renders at default against the previous build, byte for byte; a sweep and a page of renders; for Strike Point, `tools/measure/strikepoint.py` on both builds (the partials follow the model; no partial left standing clear of its neighbours) |
 | the body's ring | + `between.py` and `ring.py`, and `tools/listen/ab_ring.py` for an A/B against the recording's own ring |

@@ -51,6 +51,7 @@ constexpr int kMaxPartials = 96;
 constexpr int kLanes = 8;
 constexpr int kCapacity = 2048;           // components per voice: room for fast restrikes of the lowest keys
 constexpr float kVoiceEndDb = -84.f;      // a voice whose total level falls below this (dBFS) has finished: about 75 dB under a loud note
+constexpr float kRingEndDb = -96.f;       // the same once its damper has landed: the residual ring is 20-35 dB under the note
 constexpr int kLastDamper = 88;           // E6: keys above have no dampers, as on a grand
 constexpr float kFloorDb = -105.f;        // components quieter than this (dBFS) are dropped
 constexpr int kBudget = 4000;             // components sounding across all keys before the quietest are dropped early
@@ -311,7 +312,8 @@ struct PianoVoice : Voice {
            float stereoPhase, float onset);
   void addOne(float amp, float decayDb, float ratio, float offsetHz, float phase, float damp, float wl, float wr,
               float stereoPhase, float extraDb);
-  void updatePoles(float pitchHz, float sustainScale, float unisonScale, float damperScale, float gamma);
+  // dampMul: the damper's added rates' scale (the half pedal's (1 − depth)² over the Dampers time)
+  void updatePoles(float pitchHz, float sustainScale, float unisonScale, float dampMul, float gamma);
   bool touchBlock(VoiceContext& ctx);
   bool listenBlock(VoiceContext& ctx);
   void cull();
@@ -328,6 +330,11 @@ struct PianoVoice : Voice {
   // how fast it moves from one to the other (dB/s; 0: no soft pedal)
   float unaEarly = 1, unaLate = 1, unaExtra = 0;
   bool damped = false;
+  // After key-up (docs/MODEL.md, Dampers): 0 the strings ring free (the damper is on its way, or the
+  // key is held), 1 the damper's fall at dampRate, 2 the residual ring. relS counts from the
+  // release; fallDb how far the strings have fallen in stage 1.
+  int dStage = 0;
+  float relS = 0, fallDb = 0, dampRate = 0;
   bool arpVoice = false;   // started by the kit's arpeggiator or sequencer (StartInfo::arp)
 
   // components (struct of arrays, so the inner loop vectorises)
@@ -386,6 +393,8 @@ struct PianoVoice : Voice {
   // pole inputs last used, to recompute only on change
   float lastPitch = -1, lastSustain = -1, lastUnison = -1, lastDamper = -1, lastGamma = 0;
   bool lastDamped = false;
+  int lastStage = 0;
+  float lastDampMul = -1;
 
   // the strike's noise: octave bands of noise, per mic, each fading at its measured rate
   bool knocking = false;
@@ -713,6 +722,7 @@ struct Piano : Synth {
     sr = static_cast<float>(info.sampleRate);
     for (short& v : modeSlot) v = -1;
     arpOn = info.param("arp.on");
+    halfPedal = info.param("sk.halfPedal");
     reverb.prepare(sr);
     // The noise bands' normalisation below draws from this generator after the old room's impulse
     // (1.6 s of two noise channels) did: keep those draws, so the dry piano stays bit-identical.
@@ -886,7 +896,8 @@ struct Piano : Synth {
   unsigned char bPn[kBankCap] = {};
   signed char bBand[kBankCap] = {};
   int keyFirst[128] = {}, keyLen[128] = {};      // lanes per key (a multiple of kBankLanes; the padding has bIn = 0)
-  bool keyLive[128] = {}, keyPoles[128] = {}, keyDamped[128] = {};
+  bool keyLive[128] = {}, keyPoles[128] = {};
+  float keyDamped[128] = {};   // how far its damper is down: (1 − pedal depth)², 0 when held or lifted
   float liftAmp[pd::kNoiseBands] = {};           // the pedal's lift: amplitude given to each partial, per band
   bool sounding[128] = {};                       // set by voices with partials sounding, each block
   // Restrike: where in the striking voice each mode's component is (−1: nowhere). Filled and
@@ -897,20 +908,24 @@ struct Piano : Synth {
   dsp::Rng liftRng;   // its own stream, so the lift's phases don't depend on the block size
   // The bank follows keys and pedal at their own sample in the host's block (processEvents sees the
   // whole host block at once; processGlobal runs per control block): changes wait here till then.
-  struct Change { int at; int what; int key; };   // what: 0 key down, 1 key up, 2 pedal down, 3 pedal up
+  // what: 0 key down, 1 key up, 2 pedal down, 3 pedal up (past half: the lift), 4 the pedal's depth
+  // (h: the dampers' share left on, (1 − depth)²)
+  struct Change { int at; int what; int key; float h = 1; };
   static constexpr int kMaxChanges = 512;
   Change changes[kMaxChanges];
   int nChanges = 0, hostPos = 0;
   bool bankKeys[128] = {};
   bool bankPedal = false;
+  float bankH = 1;
   void applyChange(const Change& c) {
-    if (c.what == 0) bankKeys[c.key] = true;
+    if (c.what == 4) bankH = c.h;
+    else if (c.what == 0) bankKeys[c.key] = true;
     else if (c.what == 1) bankKeys[c.key] = false;
     else if (c.what == 2) { liftPending = !bankPedal; bankPedal = true; }
     else bankPedal = false;
   }
-  void queueChange(int at, int what, int key) {
-    Change c{at, what, key};
+  void queueChange(int at, int what, int key, float h = 1) {
+    Change c{at, what, key, h};
     if (nChanges < kMaxChanges) changes[nChanges++] = c;
     else applyChange(c);
   }
@@ -954,7 +969,7 @@ struct Piano : Synth {
         bB[at] = B;
         bDev[at] = dev;
         bDecay[at] = std::min(s2, -0.5f);
-        bDampMul[at] = 1 + 0.03f * (pn - 1);
+        bDampMul[at] = 1;   // the same for every partial, as the voices' (KB §10.14)
         bWl[at] = gl / norm;
         bWr[at] = gr / norm * std::cos(st);
         bWi[at] = -gr / norm * std::sin(st);
@@ -987,7 +1002,7 @@ struct Piano : Synth {
     dampScale *= bankDampK[key];
     stiff *= bankStiffK[key];
     float f0 = a4Hz * std::exp2((key + stretchPct * 0.01f * measuredCents(key) * 0.01f + bankCents[key] * 0.01f - 69.f) / 12.f);
-    float dmp = keyDamped[key] ? damperRate(key, topDamper) / dampScale : 0.f;
+    float dmp = keyDamped[key] > 0 ? damperRate(key, topDamper) / dampScale * keyDamped[key] : 0.f;
     float rate = 0.5f * sr, nyq = 0.47f * rate;
     const Prep& pp = bankPrep[key];
     bool prep = pp.any();
@@ -1072,10 +1087,12 @@ struct Piano : Synth {
     }
     dsp::Rng& rng = liftRng;
     for (int key = 21; key <= 108; ++key) {
-      bool free = bankPedal || bankKeys[key] || key > topDamper;
+      // a half pedal leaves the dampers partly on: damped by (1 − depth)², and driven
+      float dampF = bankKeys[key] || key > topDamper ? 0.f : bankH;
+      bool free = dampF < 1;
       bool driven = free && !sounding[key];
-      if (keyDamped[key] != !free) {
-        keyDamped[key] = !free;
+      if (keyDamped[key] != dampF) {
+        keyDamped[key] = dampF;
         keyPoles[key] = false;
       }
       if (lift > 0 && key <= topDamper && !bankKeys[key] && !sounding[key]) {
@@ -1173,8 +1190,17 @@ struct Piano : Synth {
       arpUp[k] = false;
     }
   }
-  void damperFalls(EventContext& ctx, int key) {
-    dampBody(key, damperRate(key, topDamper) / (std::max(ctx.get(damper) * 0.01f, 0.25f) * damperMap(key, eventMapDepth)));
+  void damperFalls(EventContext& ctx, int key, float h = 1) {
+    dampBody(key, damperRate(key, topDamper) / (std::max(ctx.get(damper) * 0.01f, 0.25f) * damperMap(key, eventMapDepth)) * h);
+  }
+  // The sustain pedal's depth, as the kit reads CC64 for voices (ctx.pedal(), API.md §4): with
+  // sk.halfPedal on, up below 10 %, down above 85 %, in between in proportion; off, down from half.
+  // pedalH, (1 − depth)², is how much of the dampers' rate is left on the strings.
+  Param halfPedal;
+  float pedalH = 1;
+  float pedalDepthOf(float v, bool half) const {
+    if (!half) return v >= 0.5f ? 1.f : 0.f;
+    return std::clamp((v - 0.1f) / 0.75f, 0.f, 1.f);
   }
 
   // the highest key with a damper: E6 on a grand (the top strings ring on after release, as recorded),
@@ -1214,9 +1240,16 @@ struct Piano : Synth {
         }
       }
       if (e.isCC(64)) {
-        bool down = e.value >= 0.5f;     // as the kit reads the pedal
+        bool down = e.value >= 0.5f;     // the pedal's noises and the lift: past half way
+        float d = pedalDepthOf(e.value, ctx.on(halfPedal));
+        float h = (1 - d) * (1 - d);
+        if (h != pedalH) {
+          // the dampers come down as far as the pedal lets them (a half pedal: partly)
+          if (h > 0) for (int k = 0; k < 128; ++k) if (keysDown[k] == 0) damperFalls(ctx, k, h);
+          pedalH = h;
+          queueChange(offset, 4, 0, h);
+        }
         if (pedalDown && !down) {
-          for (int k = 0; k < 128; ++k) if (keysDown[k] == 0) damperFalls(ctx, k);
           startMech(pd::pedalUpEnv[pedalTake & 1], pd::kPedalUpFrames, pd::pedalUpLevels[pedalTake & 1],
                     kPedalUpDb + mechDb, offset);
           ++pedalTake;
@@ -1245,7 +1278,7 @@ struct Piano : Synth {
         }
         keysDown[key] = 0;
         queueChange(offset, 1, key);
-        if (!pedalDown) damperFalls(ctx, key);
+        if (pedalH > 0) damperFalls(ctx, key, pedalH);
       }
       if (e.isNoteOn()) {
         VelMap m = velocityMap(e.note, e.vel, ctx.get(touch), ctx.get(dynamics), ctx.get(toneRange), ctx.choice(velMap));
@@ -1446,6 +1479,8 @@ void PianoVoice::start(const NoteOn& n, const StartInfo& s) {
     note = n.note;
   }
   damped = false;
+  dStage = 0;
+  relS = fallDb = 0;
   arpVoice = s.arp;
   if (arpVoice) synth.arpStarted(n.note);
   // The strike needs parameter values, which a voice reads in render(): it
@@ -1771,6 +1806,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
 
   // dampers: faster in the treble, slower and weaker in the bass
   float dampBase = damperRate(note, synth.topDamper);
+  dampRate = dampBase;
 
   // the loudest partial at this velocity, for the range cut
   float loudest = -200.f;
@@ -1890,7 +1926,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     float amp = std::sqrt(0.5f * (gl * gl + gr * gr));
     gl /= amp;
     gr /= amp;
-    float dmp = dampBase * (1 + 0.03f * (pn - 1));
+    float dmp = dampBase;   // the same for every partial (KB §10.14: flat within ±20 % on five pianos)
 
     float after = drop < -0.01f ? amp * dbToGain(drop) : amp;
     float prompt = amp - after;
@@ -2325,13 +2361,17 @@ void PianoVoice::release() {
   damped = true;
 }
 
-void PianoVoice::updatePoles(float pitchHz, float sustainScale, float unisonScale, float damperScale, float gamma) {
+void PianoVoice::updatePoles(float pitchHz, float sustainScale, float unisonScale, float dampMul, float gamma) {
   float nyq = 0.47f * sr;
+  // the residual ring after the damper's fall: a total rate, so each component gets what its own
+  // decay lacks of it (none where it already fades faster)
+  float ring = pd::damperRing[std::clamp(note - 21, 0, 87)];
   for (int i = 0; i < count; ++i) {
     float f = (prepared ? pitchHz * ratio[i] * prepRatio[pnum[i]] : pitchHz * ratio[i]) + centre[i] +
               (offset[i] - centre[i]) * unisonScale;
-    float db = overtoneDecayDb(decay[i], ratio[i], gamma) / sustainScale - extra[i] - (damped ? damp[i] / damperScale : 0.f) -
-               touchDb[pnum[i]] - (prepared ? prepDb[pnum[i]] : 0.f);
+    float own = overtoneDecayDb(decay[i], ratio[i], gamma) / sustainScale - extra[i];
+    float added = dStage == 1 ? damp[i] : dStage == 2 ? std::max(ring + own, 0.f) : 0.f;
+    float db = own - added * dampMul - touchDb[pnum[i]] - (prepared ? prepDb[pnum[i]] : 0.f);
     float rad = f < nyq ? std::pow(10.f, db * 0.05f / sr) : 0.f;
     float w = kTwoPi * f / sr;
     pr[i] = rad * std::cos(w);
@@ -2402,7 +2442,8 @@ void PianoVoice::cull() {
   // normalised around 1, so |z|² summed is close to the output power)
   float total = 0;
   for (int k = 0; k < count; ++k) total += re[k] * re[k] + im[k] * im[k];
-  if (count > 0 && total < dbToGain(kVoiceEndDb) * dbToGain(kVoiceEndDb)) {
+  const float endDb = dStage == 2 ? kRingEndDb : kVoiceEndDb;
+  if (count > 0 && total < dbToGain(endDb) * dbToGain(endDb)) {
     for (int k = 0; k < count; ++k) {
       re[k] = im[k] = pr[k] = pi[k] = wl[k] = wrr[k] = wri[k] = 0;
       gPrev[k] = 1;
@@ -2458,10 +2499,30 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     float dry = ctx.get(synth.touchDry) * 0.01f;
     if (dry > 0) synth.touchBody(note, 0.5f * lastTouchPress * dry);
   }
+  // The dampers (docs/MODEL.md, Dampers): after key-up the strings ring on until the damper lands,
+  // fall at its rate to the residual's depth, then ring on at the residual's rate. A half
+  // pedal holds the damper partly off: every added rate × (1 − depth)², and the stages move on
+  // only as fast as the strings actually fall.
+  float dampMul = 0;
+  if (damped) {
+    float p = static_cast<float>(ctx.pedal());
+    float h = (1 - p) * (1 - p);
+    dampMul = h / dmp;
+    int k = std::clamp(note - 21, 0, 87);
+    float dt = static_cast<float>(out.frames) / sr;
+    relS += dt;
+    if (dStage == 0 && relS * 1000.f >= pd::damperDelayMs[k]) dStage = 1;
+    else if (dStage == 1) {
+      fallDb += dampRate * dampMul * dt;
+      if (fallDb >= pd::damperDepth[k]) dStage = 2;
+    }
+  }
+  if (dStage == 0) dampMul = 0;
   if (pitch != lastPitch || sus != lastSustain || uni != lastUnison || dmp != lastDamper || damped != lastDamped ||
-      gam != lastGamma || touched) {
-    updatePoles(pitch, sus, uni, dmp, gam);
+      gam != lastGamma || touched || dStage != lastStage || dampMul != lastDampMul) {
+    updatePoles(pitch, sus, uni, dampMul, gam);
     lastPitch = pitch; lastSustain = sus; lastUnison = uni; lastDamper = dmp; lastDamped = damped; lastGamma = gam;
+    lastStage = dStage; lastDampMul = dampMul;
   }
 
   const int frames = out.frames;
@@ -2539,12 +2600,12 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     if (std::fabs(a4 - synth.a4Hz) > 0.01f) synth.a4Hz = a4;
   }
 
-  if (striking) renderStrikes(out, frames, damperRate(note, synth.topDamper) / std::max(dmp, 0.25f));
+  if (striking) renderStrikes(out, frames, damperRate(note, synth.topDamper) / std::max(dmp, 0.25f) * dmp * dampMul);
 
   if (knocking) {
-    if (damped && !nzDamped) {   // the key is up: the knock's slower part stops with the strings
+    if (dStage >= 1 && dampMul > 0 && !nzDamped) {   // the damper has landed: the knock's slower part stops with the strings
       nzDamped = true;
-      float rate = damperRate(note, synth.topDamper) / std::max(dmp, 0.25f);
+      float rate = damperRate(note, synth.topDamper) / std::max(dmp, 0.25f) * dmp * dampMul;
       for (int bd = 0; bd < pd::kNoiseBands; ++bd) nzMul2[bd] = std::pow(10.f, (nzDec2[bd] - rate) * 0.05f / sr);
     }
     dsp::Rng& rnd = ctx.rng();
@@ -2595,7 +2656,7 @@ void PianoVoice::renderStrikes(Buffer& out, int frames, float damperDbPerS) {
   bool any = false;
   for (StrikePlay& p : plays) {
     if (!p.on) continue;
-    if (damped && !p.damped) {   // the key is up: what's left of the strike stops with the strings
+    if (dStage >= 1 && damperDbPerS > 0 && !p.damped) {   // the damper has landed: what's left of the strike stops with the strings
       p.damped = true;
       p.envMul = std::pow(10.f, -damperDbPerS * 0.05f / sr);
     }

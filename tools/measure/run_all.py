@@ -26,6 +26,7 @@ SCRIPTS = [
     ("velocity", 17, True),
     ("between", 5, True),
     ("mechanics", 1, True),
+    ("dampers", 4, True),
     ("notes", 40, False),
     ("perceptual", 1, True),
 ]

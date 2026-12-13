@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn the measurements into src/PianoData.h: tools/salamander.json (analyze.py) and, next to
 it, salamander_noise.json (with calibrate_noise.py's corrections), salamander_onset.json,
-salamander_body.json, salamander_mech.json and salamander_surface.json. Also solves the noise bands' gains against the
+salamander_body.json, salamander_mech.json, salamander_surface.json and salamander_dampers.json. Also solves the noise bands' gains against the
 engine's own band filters (band_matrix, solve_gains), which must match Synth.cpp's.
 
     python3 -I tools/make_header.py tools/salamander.json src/PianoData.h
@@ -170,6 +170,19 @@ def write_mech(out, path):
     out.write("// the free strings' ring after the pedal's lift, 0.3-1.0 s (hundredths of a dB of variance, per mic)\n")
     out.write("constexpr short pedalRing[2][kNoiseBands] = {" +
               ", ".join("{" + ", ".join(str(round(v * 100)) for v in mic) + "}" for mic in mech["ring"]) + "};\n\n")
+
+
+def write_dampers(out, path):
+    """After the damper lands (tools/analyze_dampers.py): per key A0-C8, when it lands, how far
+    below the note at key-up the residual ring starts, and how fast it fades."""
+    t = json.load(open(path))["tables"]
+    row = lambda v: "{" + ", ".join("%.2ff" % x for x in v) + "}"
+    out.write("// After key-up (tools/analyze_dampers.py; docs/MODEL.md, Dampers), per key A0-C8: the damper lands\n"
+              "// (ms; KB §10.13's grands), the strings fall at damperRate until damperDepth dB below their level at\n"
+              "// key-up, then the residual ring fades at damperRing dB/s (a total; the harm* samples at the sfz's mix)\n")
+    out.write("constexpr float damperDelayMs[88] = " + row(t["delay_ms"]) + ";\n")
+    out.write("constexpr float damperDepth[88] = " + row(t["depth"]) + ";\n")
+    out.write("constexpr float damperRing[88] = " + row(t["ring"]) + ";\n\n")
 
 
 ATTACK_BANDS = [62.5 * 2 ** i for i in range(9)]   # lower edges, as calibrate_attack.py measures
@@ -516,6 +529,7 @@ def main():
         out.write("constexpr float surfKeySlope = %.6ff, surfGammaSlope = %.6ff, surfRigidHz = %.1ff, surfMassHz = %.1ff, surfMassSlope = %.6ff;\n\n"
                   % (sf["f12_per_key"], sf["gamma_per_key"], sf["rigid_hz"], sf["mass_hz_c4"], sf["mass_per_key"]))
     write_mech(out, os.path.join(os.path.dirname(sys.argv[1]), "salamander_mech.json"))
+    write_dampers(out, os.path.join(os.path.dirname(sys.argv[1]), "salamander_dampers.json"))
     out.write("}  // namespace piano_data\n")
     write_strike(os.path.join(os.path.dirname(sys.argv[1]), "salamander_strike.npz"), [k["key"] for k in keys],
                  os.path.join(os.path.dirname(sys.argv[2]), "PianoStrike.h"))
