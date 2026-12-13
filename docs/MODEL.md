@@ -587,10 +587,35 @@ aftersound decay for a medium strike.
   loud as the notes' own tails. Without the pedal nothing changes that can be heard (a chord
   differs from before 78 dB under its sound), and the distances from the recordings are the same.
   One measurement points the same way, further than this goes: the free strings above E6 that
-  aren't at one of the note's partials ring 34-45 dB louder in the single-note recordings than
-  the bank makes them (C3-C6, 71 strings standing 10 dB clear of their surroundings). That is
-  the strike shaking them through the bridge, which this drive (the sound at the string's own
+  aren't at one of the note's partials ring 29 dB louder in the single-note recordings than the
+  bank makes them (`tools/measure/freestrings.py`: layer 12, C3-C6, 97 strings below 4 kHz
+  standing 10 dB clear of their surroundings, quartiles 24-35 dB; layer 4: 34 dB). That is the
+  strike shaking them through the bridge, which this drive (the sound at the string's own
   frequency) doesn't model, so it isn't a value for K.
+- **The pedal's effect on a note's decay**, against the VCSL Steinway B's pedal-up and pedal-down
+  sets (instrument-research KB §10.11, CC0; `tools/measure/pedal.py`, which measures both with the
+  research repo's `piano_partials.py`): the aftersound with the pedal down lasts, against up,
+
+  | Keys | VCSL | this piano | Resonance +12 / +24 dB |
+  |---|---|---|---|
+  | A0-G#2 | 0.99 | 1.08 | 1.09 / 1.17 |
+  | A2-G#3 | 0.98 | 0.99 | 1.01 / 1.30 |
+  | A3-G#5 | **1.41** | 0.97 | 1.12 / 1.12 |
+  | A5-C8 | **1.62** | 1.09 | 1.09 / 0.84 |
+
+  and the first 20 dB, the two-stage share, likewise barely move here (VCSL: 0.77 in the bass;
+  more partials in two stages, 47-87 % → 72-94 %). So the pedal does almost nothing to a note's
+  own decay here, and **Resonance can't supply it**: it overshoots the bass and A2-G#3 well before
+  the middle and treble move, and from +18 dB the first 20 dB fall faster too (beats). 10d6/piano-model,
+  with its strings coupled both ways through the bridge, got 1.07 / 0.91 in the middle and treble:
+  the same shortfall. The recordings are another piano (a Steinway B, a different take with
+  normalised levels), so the ratios are the target, not the levels. Open.
+- **Tried and dropped: the strike's kick.** Every strike giving each free string a random-phase
+  kick per partial, its size the strike's body-ring amplitude in the partial's band, calibrated on
+  the strings above E6 (`freestrings.py`: layer 12, 0.0 dB, quartiles −6 / +5; layer 4 −9, layer
+  16 +3). It closes that gap, but moves none of the pedal's ratios (the kicked strings ring at
+  their own frequencies, ~80 dB under the note), and on a pedalled chord its whole contribution is
+  21-37 dB under the sound at 0.3-4.5 s: not worth its cost.
 - **The pedal's lift.** When the pedal goes down, the strings whose dampers
   lift get a random-phase kick per partial. Its size per band is set so the
   free strings together ring as `pedalD` does over 0.3–1.0 s. The model

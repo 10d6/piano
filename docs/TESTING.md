@@ -208,6 +208,8 @@ each. Run it after any change to the sound.
 | `between.py`: between the partials, mean \|diff\| | 1.7 / 2.2 / 2.7 / 6.5 dB at 0–40 ms / –150 ms / –400 ms / –1 s (before the recorded strike: 4.6 / 3.8 / 3.1 / 6.9) | ≤ ~5 dB to 0.4 s |
 | `mechanics.py`: pedal, release noise | pedal 1.0 dB, release 1.5 dB | ~1–3 dB |
 | `notes.py`: repeats, orderings, release, lifetime, consistency | every strike sounds at its level (steady within ~1.5 dB); the rise into it is 0.8-8.8 dB at 8/s, and at 14/s −2.2 (A0), −0.8 (A1), 0.1-0.3 (A2, C4), 4.9 dB (C5): since the dampers land 22-33 ms after key-up there (measured on grands), a key let go 28 ms before its next strike still rings into it (before: 4.6-12.2 and −0.5-7.9); the same strike repeated varies by 0.0-0.1 dB in its first 40 ms from A2 up | every strike at its level; the rise at 14/s small or below 0 in the bass (the damper hasn't landed) |
+| `freestrings.py`: the undamped strings above E6 ringing along (layer 12) | 29 dB weak (quartiles 24-35; layer 4: 34) | not a target yet (MODEL.md, Sympathetic resonance) |
+| `pedal.py` (needs instrument-research beside this repo): the aftersound with the pedal down against up, by register | 1.08 / 0.99 / 0.97 / 1.09 against VCSL's 0.99 / 0.98 / 1.41 / 1.62 | the middle and treble short: open (MODEL.md) |
 | `dampers.py`: after key-up against `harm*` at the sfz's mix, from where the residual starts | median by register −3.1…+2.1 dB at 0.1-0.6 s on (was 10-58 dB under it by +0.3 s, then gone) | within ~3 dB |
 
 Also:
