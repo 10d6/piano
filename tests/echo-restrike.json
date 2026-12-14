@@ -1,0 +1,41 @@
+{
+ "patch": "init",
+ "params": {
+  "sk.echo": 12,
+  "sk.echoRepeats": 1,
+  "sk.echoDecay": -24,
+  "sk.echoDry": 1,
+  "string.restrike": 100
+ },
+ "length": 4.0,
+ "events": [
+  {
+   "t": 0,
+   "on": 48,
+   "vel": 110
+  },
+  {
+   "t": 1.9,
+   "off": 48
+  }
+ ],
+ "expect": {
+  "soundBy": 0.05,
+  "silentAfter": 3.8,
+  "limiterBelow": 1,
+  "levelAt": [
+   {
+    "t": 0.95,
+    "above": -40
+   },
+   {
+    "t": 1.03,
+    "above": -40
+   },
+   {
+    "t": 1.2,
+    "above": -42
+   }
+  ]
+ }
+}
