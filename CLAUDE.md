@@ -194,11 +194,11 @@ from CI at milestones.
 - Tried and dropped: calibrating the body ring's level and decay over its
   first second (one line can't follow it; the long tail high notes need went
   17-27 dB too weak at 2-3 s).
-- The page's on-screen keyboard always plays velocity 100 (mouse and
-  computer keys); judge velocity response with MIDI or renders. The owner plays from the page,
-  so anything that depends on velocity (the whole Playing panel) can hardly be heard from the
-  keys: the velocity graph is playable for that (press it: soft at the left, hard at the right;
-  `ui/custom.js`, checked by `panel.cjs`). A kit keyboard with velocity would be better (kit gap).
+- The page's on-screen keyboard plays louder the lower a key is clicked (velocity 20-127); the
+  computer keys always play velocity 100. The owner plays from the page; the velocity graph is
+  playable too (press it: soft at the left, hard at the right; `ui/custom.js`, checked by
+  `panel.cjs`). Its pedal buttons (Soft, Sostenuto, Sustain; keys B, N, M) are on/off: a half
+  pedal needs a MIDI pedal or a render.
 - **Check a setting can be heard** (`tools/measure/settings.py`): the owner reported the Playing
   panel, Resonance and Stiffness as doing little, and measured they did (0-15 % at velocity 100;
   Resonance's strings 22-43 dB under the sound; Stiffness 1-2 % in the middle). Since then: Soft
@@ -339,7 +339,9 @@ from CI at milestones.
   Hammer*, *Breathing Strings*, *Notch Sweep*, *Beat Pump*, *Tidal Arp*; tests `mod-*`.
 - **The page** (`ui/layout.json`): tabs **Piano** (Playing, Tone, Strings, Space),
   **Keys** (Key Maps) and **Synthesis** (one wide accordion: Partial Arp, Touch Point, Listening Point, the kit's arp panels, LFOs, Shapes, the matrix,
-  all folded but the matrix); Output below both. New creative features go in the accordion.
+  all folded but the matrix). Level, pan, transpose and the rest of the old Output panel are the
+  kit's voice strip above the tabs (synthkit 8061b44: `{"kit": "master"}` shows only with
+  `"voiceStrip": false`). New creative features go in the accordion.
 - **Space** (`src/Reverb.h`, `space.*`): early reflections per space (image-source shoebox,
   built in `prepare`, played by `wa::Convolver`) and a 16-line feedback-network tail, so Decay,
   Size and Damping are continuous. Each space has its own instance; a change rings the old one out.
@@ -350,12 +352,17 @@ from CI at milestones.
   and the RT60s to report.
 - Voices read parameters only in `render`, so the strike happens at the
   start of the first render after `start` (`pending`).
-- Kit gaps since closed by synthkit eb45fe0: half-pedalling (`sk.halfPedal`, `ctx.pedal()`: used,
-  above). Not yet used: keyboard velocity from where a key is clicked, release velocity
-  (`ctx.releaseVelocity()`), greyed-out controls (`enabledWhen`, for Morph), `cc.N` mod sources.
-- Kit gaps found so far (candidates for synthkit PRs): velocity on the on-screen keyboard and
-  computer keys (always 100), parameter
-  access in `Voice::start`, sostenuto (CC66), an arp flag on the `NoteOn` that `allocateVoice`
+- **Sostenuto** (CC66, the kit's since 8061b44: it holds the caught voices, `released()` stays
+  false): `processEvents` follows it for what lives in the synth (`sostDown`, `sostHeld`,
+  `sustained`): a caught key's body ring and free string stay undamped until it lifts. Test
+  `sostenuto`; `stress.py` changes both pedals.
+- Kit gaps since closed: half-pedalling (`sk.halfPedal`, `ctx.pedal()`: used, above), sostenuto
+  (used, above), keyboard velocity from where a key is clicked. Not yet used: release velocity
+  (`ctx.releaseVelocity()`), greyed-out controls (`enabledWhen`, for Morph), `cc.N` mod sources,
+  multis (`features.multi`), the shared Room and `MidiEvent::gain` (zones, echo), the EQ.
+- Kit gaps found so far (candidates for synthkit PRs): velocity on the computer keys (always
+  100), parameter
+  access in `Voice::start`, an arp flag on the `NoteOn` that `allocateVoice`
   sees (`StartInfo::arp` comes only after the slot is chosen), a way for the page to show that one control
   holds others (Morph: greyed-out knobs), a random seed per LFO that
   doesn't depend on how many LFOs and shapes there are. API.md doesn't say that an

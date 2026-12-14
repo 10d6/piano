@@ -154,6 +154,8 @@ and keep the bass from getting further from its recordings on the distance alone
 | `undamped-treble.json` | a key above E6 rings on after release (no damper) |
 | `glissando-pedal.json` | the heaviest load: rings at 4.9 s, stops after the pedal |
 | `soft-pedal.json` | a phrase with the soft pedal down (CC 67), then a chord with it up |
+| `half-pedal.json` | a chord let go under a half pedal (CC64 at 64) fades more slowly than with the pedal up (above −52 dB 0.1 s after), and the body's ring and free strings follow (under −70 dB by 1.3 s) |
+| `sostenuto.json` | a key caught by the sostenuto (CC 66) rings on through a staccato chord after its key comes up (above −55 dB at 2.5 s), and stops once it lifts (under −75 dB at 3.6 s) |
 | `pedal-noise.json` | the pedal's thump and the strings' ring when it goes down; silence after it comes up |
 | `demo.json` | a musical passage: sounds, limiter under 3 dB |
 | `partial-arp.json` | the *Harmonic Arp* settings over a held chord: sounds within 20 ms, still above −48 dB at 4.2 s, silent at 6.8 s, limiter under 1 dB |
