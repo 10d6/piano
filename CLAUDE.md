@@ -228,8 +228,14 @@ from CI at milestones.
   per control block): anything else that must follow events in
   `processGlobal` needs the same. The pedal's lift ring is calibrated
   against pedalD (`tools/measure/mechanics.py`); the note coupling
-  (`kCoupling`) is a judgment (no two notes sound together in these recordings), though the
-  free strings above E6 ring along in every one and could measure it.
+  (`kCoupling`) is a judgment (no two notes sound together in these recordings). Two measurements
+  say what it doesn't do (docs/MODEL.md): the free strings above E6 ring 29 dB weaker than in the
+  recordings (`tools/measure/freestrings.py`), and the pedal doesn't lengthen a note's aftersound
+  as the VCSL Steinway's does (`tools/measure/pedal.py`: middle and treble ~1.0 against 1.4-1.6).
+  Lessons: Resonance can't supply the pedal's effect (it overshoots the bass first); a kick from
+  each strike to every free string, calibrated on the strings above E6, closed that gap but moved
+  no pedal ratio and stayed 21-37 dB under a pedalled chord, so it was dropped. 10d6/piano-model's
+  two-way physical coupling falls short the same way.
 - Velocity: `Piano::velocityMap` is the one place velocity becomes tone layer
   and level; the strike and the page's graph (`ui/custom.js`, messages
   `vel.query` / `vel.point` / `vel.note`) both use it.
