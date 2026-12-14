@@ -10,6 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#ifndef __wasi__
+#include <mutex>
+#endif
 #include <vector>
 
 namespace piano_reverb {
@@ -246,16 +250,26 @@ struct Space {
 
 class Reverb {
  public:
-  void prepare(float sampleRate) {
-    sr = sampleRate;
-    int ring = 1;
-    while (ring < static_cast<int>(0.32f * sr)) ring <<= 1;   // pre-delay 200 ms + late delay
-    inL.assign(static_cast<std::size_t>(ring), 0.f);
-    inR.assign(static_cast<std::size_t>(ring), 0.f);
-    ringMask = ring - 1;
+  // the spaces' shared part (early reflections and levels), per sample rate
+  struct Shared {
+    float sr = 0;
+    wa::Convolver early[kNumSpaces];
+    Fdn late[kNumSpaces];   // as its level measurement left it (cleared): each instance starts as a copy
+    float erGain[kNumSpaces] = {}, lateGain[kNumSpaces] = {};
+  };
+  static const Shared& shared(float sr) {
+    static std::vector<std::unique_ptr<Shared>> made;
+#ifndef __wasi__   // (the browser's build has one thread)
+    static std::mutex m;
+    std::lock_guard<std::mutex> lock(m);   // prepare only, never on the audio thread: plugin instances may prepare at once
+#endif
+    for (auto& p : made)
+      if (p->sr == sr) return *p;
+    auto sh = std::make_unique<Shared>();
+    sh->sr = sr;
     for (int k = 0; k < kNumSpaces; ++k) {
       const SpaceDef& d = kSpaces[k];
-      Space& s = spaces[k];
+      Fdn& late = sh->late[k];
       std::vector<float> l, r;
       buildEarly(d, sr, l, r);
       // energies weighted like a piano's spectrum (a one-pole low-pass at 800 Hz), so the spaces
@@ -272,25 +286,48 @@ class Reverb {
         }
       }
       const float* ch[2] = {l.data(), r.data()};
-      s.early.setImpulse(ch, 2, static_cast<int>(l.size()), static_cast<double>(sr), false);
-      s.late.prepare(sr, d.mfp);
+      sh->early[k].setImpulse(ch, 2, static_cast<int>(l.size()), static_cast<double>(sr), false);
+      late.prepare(sr, d.mfp);
       // the tail's energy for an impulse, at Decay, Size and Damping as defaults
-      s.late.set(d.rt, d.rt * d.hfRatio, 1.f, 1);
+      late.set(d.rt, d.rt * d.hfRatio, 1.f, 1);
       double et = 0;
       int n = static_cast<int>(d.rt * 1.5f * sr);
       float zl = 0, zr = 0;
       for (int i = 0; i < n; ++i) {
         float a = i == 0 ? 1.f : 0.f, ol, orr;
-        s.late.process(a, a, ol, orr);
+        late.process(a, a, ol, orr);
         zl = zl * wc + (1 - wc) * ol;
         zr = zr * wc + (1 - wc) * orr;
         et += 0.5 * (zl * zl + zr * zr);
       }
-      s.late.clear();
+      late.clear();
       // every space the same energy for an impulse (early + tail = 1), split by erDb
       double erShare = std::pow(10.0, d.erDb / 10.0), total = (1.0 + erShare) * std::pow(10.0, -d.trimDb / 10.0);
-      s.lateGain = static_cast<float>(std::sqrt(1.0 / total / std::max(et, 1e-12)));
-      s.erGain = static_cast<float>(std::sqrt(erShare / total / std::max(el, 1e-12)));
+      sh->lateGain[k] = static_cast<float>(std::sqrt(1.0 / total / std::max(et, 1e-12)));
+      sh->erGain[k] = static_cast<float>(std::sqrt(erShare / total / std::max(el, 1e-12)));
+    }
+    made.push_back(std::move(sh));
+    return *made.back();
+  }
+
+  void prepare(float sampleRate) {
+    sr = sampleRate;
+    int ring = 1;
+    while (ring < static_cast<int>(0.32f * sr)) ring <<= 1;   // pre-delay 200 ms + late delay
+    inL.assign(static_cast<std::size_t>(ring), 0.f);
+    inR.assign(static_cast<std::size_t>(ring), 0.f);
+    ringMask = ring - 1;
+    // The spaces' early reflections and their levels depend only on the sample rate: built once per
+    // process and shared (a multi has up to eight parts, each with its own Reverb: building them
+    // eight times took a second at start-up). Each instance keeps its own state.
+    const Shared& sh = shared(sr);
+    for (int k = 0; k < kNumSpaces; ++k) {
+      const SpaceDef& d = kSpaces[k];
+      Space& s = spaces[k];
+      s.early.shareImpulse(sh.early[k]);
+      s.late = sh.late[k];
+      s.lateGain = sh.lateGain[k];
+      s.erGain = sh.erGain[k];
       s.feed = 0;
       s.ringing = 0;
       s.idle = true;

@@ -647,6 +647,18 @@ aftersound decay for a medium strike.
   - Above E6 a grand has no dampers: those notes ring on after release, fading
     as when held. **Top Dampers → All keys** damps every key instead, as many
     digital pianos do.
+- **A note's level** (`MidiEvent::gain`: a multi's zone and its fades, an echo's decay; API.md
+  §5b) scales the voice as the kit plays it, and here what the synth plays for the note itself:
+  its body's ring (`addBody`, power × gain²) and its key's release noise. A voice struck again at
+  another level keeps what already rings at the old one: the kit scales the whole voice by the
+  newest note's level at once (measured: a −24 dB echo on a ringing C3 took the old vibration down
+  14 dB within a millisecond), so `strike` scales what's there by old ÷ new first (`vGain`,
+  `noteGain`). With Restrike the ringing note now goes on under a soft echo as it should (+1 dB
+  from the echo's strike; test `echo-restrike`); with the handover (Restrike 0) a soft echo takes
+  over from a loud note, as any soft restrike does. The pedal's noises and the lift's ring belong
+  to the whole piano, not to a note, so they don't take a note's level. A −40 dB zone is 40 dB
+  quieter in every window from the strike to 2.4 s after release (no pedal); with the pedal, the
+  pedal's own sound stays.
 - **A voice ends** when its total level is under −84 dBFS, or −96 dBFS once its damper has
   landed (the residual ring stands 20-35 dB under the note).
 - **Load guard.** When more than 4000 components sound across all voices, the
@@ -1392,6 +1404,16 @@ A hybrid reverb (`src/Reverb.h`), generated, with no recorded impulses: each spa
 reflections** are an impulse response played by the kit's convolver, and its **tail** is a
 feedback delay network, so the tail's length, size and colour are continuous controls (a
 convolver's impulse is fixed once audio runs).
+
+The spaces' early reflections and levels depend only on the sample rate, so they're built once
+per process and shared (`Reverb::shared`: the convolvers by `shareImpulse`, each tail copied as
+its level measurement left it, so renders are bit-identical to building them per instance). A
+multi holds up to eight engines, and building them eight times took a second at start-up (0.13 s
+each): now 0.26 s for all eight natively, and the browser's first keys sound within 0.8 s.
+
+**In a multi's shared Room** (API.md §5b: `ctx.bus().shared`) this part's own space isn't fed
+(what it holds rings out) and the kit sends the part's output to the Room, so a part never has
+two reverbs: its Reverb setting changes nothing there (renders identical at 0 % and 50 %).
 
 | Space | Shoebox (m) | RT60 | Treble RT60 | Early part | Tail fed after |
 |---|---|---|---|---|---|

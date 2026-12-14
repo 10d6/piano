@@ -331,6 +331,7 @@ struct PianoVoice : Voice {
   // how fast it moves from one to the other (dB/s; 0: no soft pedal)
   float unaEarly = 1, unaLate = 1, unaExtra = 0;
   bool damped = false;
+  float vGain = 1;   // the level the kit scales this voice by (its note's MidiEvent::gain)
   // After key-up (docs/MODEL.md, Dampers): 0 the strings ring free (the damper is on its way, or the
   // key is held), 1 the damper's fall at dampRate, 2 the residual ring. relS counts from the
   // release; fallDb how far the strings have fallen in stage 1.
@@ -722,6 +723,7 @@ struct Piano : Synth {
   void prepare(const PrepareInfo& info) override {
     sr = static_cast<float>(info.sampleRate);
     for (short& v : modeSlot) v = -1;
+    for (float& g : noteGain) g = 1.f;
     arpOn = info.param("arp.on");
     halfPedal = info.param("sk.halfPedal");
     reverb.prepare(sr);
@@ -848,6 +850,11 @@ struct Piano : Synth {
   static constexpr int kMechSlots = 16;
   Mech mechs[kMechSlots];
   float noteVel[128] = {};
+  // each key's level from its last note-on (MidiEvent::gain: a multi's zone, an echo; API.md §5b).
+  // The kit scales a voice's output by it; what the synth plays itself (the body's ring, the key's
+  // release noise) takes it here, and a voice struck again at another level keeps what already
+  // rings at its old one (PianoVoice::strike).
+  float noteGain[128];
   int pedalTake = 0;
 
   void startMech(const signed char* env, int frames, const short (&lv)[2][pd::kNoiseBands], float gainDb, int offset) {
@@ -1296,11 +1303,13 @@ struct Piano : Synth {
         if (arpType != 1 && playedPending[key] < 255) ++playedPending[key];
         queueChange(offset, 0, key);
         noteVel[key] = e.vel;
+        noteGain[key] = e.gain;
       }
       else if (e.isNoteOff() || (e.isNoteOn() && e.vel <= 0)) {
         if (keysDown[key] && key >= 21 && key <= 108) {
           // the key coming up (and its damper landing), louder after a harder strike, as in the sfz
           float velDb = kReleaseVelTrack * 40.f * std::log10(std::max(noteVel[key], 0.01f));
+          if (noteGain[key] != 1.f) velDb += 20.f * std::log10(std::max(noteGain[key], 1e-6f));
           startMech(pd::releaseEnv[key - 21], pd::kReleaseFrames, pd::releaseLevels[key - 21],
                     kReleaseDb + velDb + mechDb, offset);
         }
@@ -1398,6 +1407,9 @@ struct Piano : Synth {
       revR[i] = m - s;
       on = on || mix.at(i) > 0;
     }
+    // In a multi playing into the shared Room (API.md §5b), the Room is the space: this part's own
+    // stops being fed and rings out what it holds; the kit sends the part's output to the Room.
+    if (ctx.bus().shared) on = false;
     piano_reverb::Reverb::Settings st{ctx.choice(spaceType), ctx.get(spaceDecay) * 0.01f, ctx.get(spaceSize) * 0.01f,
                                       ctx.get(spaceDamping),  ctx.get(spacePredelay),      ctx.get(spaceEarly),
                                       ctx.get(spaceLowCut),   ctx.get(spaceHighCut),       on};
@@ -1530,6 +1542,20 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   arpNext = 0;
   seqKey = -1;
   arpRng = 0x9E3779B9u * static_cast<unsigned>(note + 1) + 0x7F4A7C15u * ++strikes;
+
+  // The kit scales the whole voice by the new note's level (an echo's, a zone's) from now on; what
+  // already rings belongs to the earlier note, so it keeps its own level: scaled by old / new.
+  {
+    float g = synth.noteGain[note & 127];
+    if (g > 0 && g != vGain) {
+      float k = vGain / g;
+      for (int i = 0; i < count; ++i) { re[i] *= k; im[i] *= k; }
+      for (auto& ch : nzEnv) for (float& e : ch) e *= k;
+      for (auto& ch : nzEnv2) for (float& e : ch) e *= k;
+      for (StrikePlay& p : plays) if (p.on) p.env *= k;
+      vGain = g;
+    }
+  }
 
   // velocity → tone layer and level (Piano::velocityMap)
   Piano::VelMap vm = synth.velocityMap(note, vel, ctx.get(synth.touch), ctx.get(synth.dynamics),
@@ -2242,6 +2268,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       pr[bd] = pw[1];
       dec[bd] = pd::bodyDecay[s.a][bd] + (pd::bodyDecay[s.b][bd] - pd::bodyDecay[s.a][bd]) * s.w;
     }
+    if (vGain != 1.f)   // the body's ring is the synth's: it takes the note's level here
+      for (int bd = 0; bd < pd::kNoiseBands; ++bd) { pl[bd] *= vGain * vGain; pr[bd] *= vGain * vGain; }
     synth.addBody(note, pl, pr, dec);
   }
 }

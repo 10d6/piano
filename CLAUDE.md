@@ -352,6 +352,17 @@ from CI at milestones.
   and the RT60s to report.
 - Voices read parameters only in `render`, so the strike happens at the
   start of the first render after `start` (`pending`).
+- **A note's level** (`MidiEvent::gain`: zones, echoes; docs/MODEL.md, Voices): the kit scales a
+  voice by it; the synth applies it to what it plays for the note (body ring: `addBody` × gain²;
+  release noise) from `noteGain[key]` (set in `processEvents`). Lesson: the kit scales the *whole*
+  voice by the newest note's level at once, so a restruck voice (one per key) would drop what
+  already rings: `strike` scales it by old ÷ new (`vGain`) first. API.md doesn't say this (a doc
+  gap: what happens to a restarted voice's gain). Test `echo-restrike`. Pedal noises and the lift's
+  ring are the part's, not a note's: they don't take it.
+- **Space and the shared Room**: with `ctx.bus().shared` the own Space isn't fed (it rings out). The
+  spaces are built once per process (`Reverb::shared`, a mutex natively; the browser's WASI build
+  has no threads or `<mutex>`): keep each instance's tail a copy of the measured one, or renders
+  with reverb stop being bit-identical (its modulation phasors advance during the measurement).
 - **Sostenuto** (CC66, the kit's since 8061b44: it holds the caught voices, `released()` stays
   false): `processEvents` follows it for what lives in the synth (`sostDown`, `sostHeld`,
   `sustained`): a caught key's body ring and free string stay undamped until it lifts. Test
@@ -361,7 +372,7 @@ from CI at milestones.
   (`ctx.releaseVelocity()`), greyed-out controls (`enabledWhen`, for Morph), `cc.N` mod sources,
   multis (`features.multi`), the shared Room and `MidiEvent::gain` (zones, echo), the EQ.
 - Kit gaps found so far (candidates for synthkit PRs): velocity on the computer keys (always
-  100), parameter
+  100), API.md silent on a restarted voice's gain (applied to the whole voice, at once), parameter
   access in `Voice::start`, an arp flag on the `NoteOn` that `allocateVoice`
   sees (`StartInfo::arp` comes only after the slot is chosen), a way for the page to show that one control
   holds others (Morph: greyed-out knobs), a random seed per LFO that
