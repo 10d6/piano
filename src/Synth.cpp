@@ -265,7 +265,7 @@ inline void contactGains(float xf, float muf, float xhf, float whf, const float*
   const double x = xf, mu = muf, xh = xhf, hw = 0.5 * whf, e2 = 0.01;
   auto wide = [&](double k) { double u = k * hw; return u > 1e-9 ? std::sin(u) / u : 1.0; };
   for (int n = 1; n <= N; ++n) {
-    double k = ratio[n] * n * pi, A = std::sin(k * (1 - x)), B = std::sin(k * x);
+    double k = static_cast<double>(ratio[n]) * n * pi, A = std::sin(k * (1 - x)), B = std::sin(k * x);
     if (std::fabs(A) < 1e-12 && std::fabs(B) < 1e-12) {   // a node at x: the bare mode
       gain[n] = 1.f;
       continue;
@@ -2076,7 +2076,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
             g = 0.5 * (std::pow(10.0, layerLevel(i, 0) / 10.0) + std::pow(10.0, layerLevel(i, 1) / 10.0)) * lasts(shape(Q.s1));
           }
           g *= side.second;
-          double a = Q.n <= kMaxPartials ? (1 - freeShare) * prepGain[Q.n] + freeShare : 1.0;
+          double a = Q.n <= kMaxPartials ? (1.0 - freeShare) * prepGain[Q.n] + freeShare : 1.0;
           p0 += g;
           p1 += g * a * a;
         }
