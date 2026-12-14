@@ -118,8 +118,12 @@ across the keyboard or filled at once by **Age Piano** (a worn piano's pattern: 
 middle, where a piano is played most); **Depth** scales them all, so the piano can age and be
 restored as you play. Try *Neglected Upright*, *Needs a Tuner*, *Saloon Upright*. Its **Prepared**
 maps put an object on a key's strings, as on a prepared piano: a rubber **Mute** (a thud with its
-pitch, or a harmonic at 1/2, 1/3…) or a **Bolt** (its mass detunes every partial its own way: the
-gong), each at a **Point** of its own; **Prepare** fills them at once. Try *Prepared Sonata*,
+pitch, or a harmonic at 1/2, 1/3…), a **Bolt** (its mass detunes every partial its own way: the
+gong) or a **Wedge** (it pins the string and raises them), each at a **Point** of its own, with
+**Free** for the strings the object leaves alone (the note keeps its pitch over the gong); the
+hammer then strikes the prepared string's own modes. **Prepare** fills them at once, sized as on a
+measured prepared grand. Try *Measured Preparation* (the 43 keys of Kurt James Werner's recordings
+of a grand prepared for Cage's *Sonatas and Interludes*, matched note by note), *Prepared Sonata*,
 *Rubber Piano*, *Bolted Gongs*.
 
 **The soft pedal** (**Soft Pedal**, MIDI controller 67) shifts the hammers as a grand's una corda does: softer
@@ -250,7 +254,15 @@ Piano V3** by Alexander Holm, licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). It was changed
 from audio recordings into measured model parameters, except for each
 measured key's strike from A2 up (`src/PianoStrike.h`): 0.3 s per microphone of
-its velocity-100 recording with the partials notched out. To measure again:
+its velocity-100 recording with the partials notched out.
+
+The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
+`tools/make_werner_preset.py`) is derived from **prepared piano samples by Kurt James Werner**
+(CCRMA, 2011), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as
+measured and fitted by 10d6/instrument-research (`data/prepared_piano_measurements`): the
+objects, points and decays of its 43 prepared keys come from those measurements, not the audio.
+
+To measure again:
 
 ```
 git clone https://github.com/sfzinstruments/SalamanderGrandPiano ../salamander   # ~700 MB

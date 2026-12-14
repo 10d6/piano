@@ -310,13 +310,29 @@ from CI at milestones.
   host block in `processEvents`, not the custom state (2-4 % of the browser's time otherwise). The widget's state must be declared before `ctx.onCustom`, which calls back
   at once (a `let` after it threw on load). Age Piano's pattern is mirrored, seeded, in the presets
   *Neglected Upright*, *Needs a Tuner*, *Saloon Upright* (maps added later come from a second seed,
-  so a preset's earlier maps don't move). **Preparations** (Point, Mute, Bolt; `Prep`, `prepOf`,
-  `boltRatio`; docs/MODEL.md, Preparations): read at the strike into `prepDb`/`prepRatio` per
-  partial number (`pnum`, as Touch Point), and by the free string (`bankPrep`, solved again only when
-  drawn or when Depth moves an amount by over 1 %). The bolt is solved exactly (a point mass on a
-  string), not a guess: keep the bisection's bracket ((n−1)π, nπ]. Not modelled: a buzz or rattle,
-  what an object does to the hammer's contact. Presets *Prepared Sonata*, *Rubber Piano*, *Bolted
-  Gongs*; tests `prepared`, `prepared-gongs`. A Dampers map at its top rings on: keep it out of
+  so a preset's earlier maps don't move). **Preparations** (Point, Mute, Bolt, Wedge, Free; `Prep`,
+  `prepOf`, `prepRatios`, `contactGains`; docs/MODEL.md, Preparations): read at the strike into
+  `prepDb`/`prepRatio`/`prepGain` per partial number (`pnum`, as Touch Point), and by the free string
+  (`bankPrep`, solved again only when drawn or when Depth moves an amount by over 1 %). The bolt is
+  solved exactly (a point mass on a string), not a guess: keep the bisection's bracket ((n−1)π, nπ]
+  (`boltRatio`, still used without a wedge: a bolt alone must stay as it was). A wedge (or wedge +
+  bolt) is solved between the poles of cot(kx) + cot(k(1−x)) (`contactRatios`: one root between
+  neighbouring poles; never merge near-coincident poles, the root between them is a node mode).
+  Checked against Werner's measured prepared grand (CCRMA, CC BY 3.0; instrument-research's
+  data/prepared_piano_measurements; keep the credit in README): `tools/measure/prepared.py` (class,
+  lowest component, t20 against unprepared, pedal); *Measured Preparation* is built by
+  `tools/make_werner_preset.py` (rerun it after changing how a preparation sounds). Lessons: the
+  object changes which modes the hammer excites and the bridge hears (`contactGains`; with them 35
+  of 43 notes take their recorded class, 32 without, `-DNO_PREP_GAINS`), but loudness is kept
+  (`prepComp`, as `pointComp`), or *Bolted Gongs* fell 6 dB; a mute alone takes no gains (keep it
+  bit-identical); Free's copies (`freeStr`) must move with components (`cull`, restrike); the
+  treble's prepared notes ring longer than unprepared on Werner's grand (Sustain map in the preset);
+  t20 isn't monotonic in the amount (the knock takes over), so the builder keeps its closest trial;
+  the measured spectrum above the 6th partial is 30-60 dB down at velocity 80, so the research's
+  fits come out 62 cents RMS from the recordings' components where their 1 ms pulse gives 37: not a
+  solver error. Not modelled: a buzz or rattle, what an object does to the hammer's contact, Free
+  in the sympathetic bank. Presets *Measured Preparation*, *Prepared Sonata*, *Rubber Piano*,
+  *Bolted Gongs*; tests `prepared`, `prepared-gongs`, `prepared-measured`. A Dampers map at its top rings on: keep it out of
   `silentAfter` tests (the extreme test uses the quick end). `tools/measure/keymaps.py`; tests
   `key-maps`, `key-maps-extreme` (keys above E6 have no dampers: keep them out of `silentAfter`
   tests).
