@@ -1205,21 +1205,43 @@ presets against Init: *Prepared Sonata* 36 %, *Rubber Piano* 41 %, *Bolted Gongs
 
 **Soft Pedal** (`play.softpedal`, 0-100 %, MIDI controller 67) is a grand's una corda: the action
 shifts sideways, so the hammers meet the strings on softer, less-packed felt, and from about half
-way each hammer misses one string of its three. The Salamander set has no recordings with it
-down, so this is the physics applied to what was measured, with sizes that are a judgment
-(`kUna…` in `PianoVoice::strike`). `tools/measure/softpedal.py` reports what it does.
+way each hammer misses one string of its unison. The Salamander set has no recordings with it
+down. The felt's part is a judgment (`kUnaFelt`); the unison's is measured on 10d6/piano-model,
+which simulates a hammer missing one string (`tools/measure/unacorda.py`, below).
+`tools/measure/softpedal.py` reports what the whole pedal does.
 
 - **The felt** (the whole pedal travel, every key): Hardness comes down by up to 60 %, the
   hammer's corner 1.8 octaves lower, and with it the partials, the recorded strike and the swell
   (Hardness, above). Half as much by C7: Hardness takes far more of a top note's level. And
   no lower than costs the fundamental 3 dB: a soft strike's corner is already near its
   fundamental, and a soft note with the pedal came out 16 dB quieter (now 4-6 dB at velocity 30).
-- **The unison** (from half pedal to full, on the keys with three strings: fading in from F#2
-  to C3). Struck together, a unison's strings move in phase, press on the bridge together and
-  lose their energy fast: the prompt sound. With one string left out, a third of the motion is
-  out of phase, which the bridge hardly feels and which lasts: the aftersound (Weinreich 1977).
-  So each partial starts 3.5 dB lower (two strings of three) and comes back, as fast as its
-  prompt sound fades (its loudest mode's decay, 6-60 dB/s), to 2 dB over its usual level.
+- **The unison** (from half pedal to full, on the keys with two or three strings). Struck
+  together, a unison's strings move in phase, press on the bridge together and lose their energy
+  fast: the prompt sound. With one string left out, part of the motion is out of phase, which the
+  bridge hardly feels and which lasts: the aftersound (Weinreich 1977). So each partial starts
+  lower and comes back over its usual level as the prompt sound gives way: three strings 2 dB
+  lower, then 2.5 dB over; two strings (F#1-E2) 3.6 dB lower, then 4 dB over; the gain moves at
+  3 dB/s (`kUnaPrompt3Db`, `kUnaAfter3Db`, `kUnaPrompt2Db`, `kUnaAfter2Db`, `kUnaRate`). The
+  string layout (single strings to F1, two to E2, three from F2) is piano-model's, a Steinway B's:
+  the Salamander's Yamaha C5's isn't recorded.
+- **Measured on piano-model** (`tools/measure/unacorda.py`: velocity 80, partials 1-6, pedal
+  down against up, the median over F2-E6 and over F#1-E2; this engine built without the felt,
+  `-DUNA_FELT=0.f`, since piano-model has none):
+
+  | dB | 0.02-0.08 s | 0.1-0.3 | 0.3-0.7 | 0.7-1.5 | 1.5-3 | 3-5 | 5-7.5 |
+  |---|---|---|---|---|---|---|---|
+  | three strings: piano-model | −1.8 | −1.9 | −1.8 | −0.8 | +1.7 | +1.7 | +2.5 |
+  | … this piano | −1.9 | −1.6 | −1.2 | −0.4 | +0.5 | +1.4 | +2.0 |
+  | … before (3.5 dB, +2 dB, at the prompt's rate) | −1.7 | −0.1 | +0.9 | +1.6 | +1.9 | +2.0 | +2.0 |
+  | two strings: piano-model | −3.6 | −3.6 | −3.2 | −2.4 | +1.1 | +5.2 | +2.1 |
+  | … this piano | −3.3 | −2.8 | −1.9 | −0.6 | +1.1 | +2.5 | +3.3 |
+  | … before (none) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+  Missing a string holds the note down through the prompt sound and lifts it only once the
+  aftersound takes over (from about 1.5 s): the old rate (the prompt's, 6-60 dB/s) brought it
+  back within a tenth of a second. The late values beat by several dB key to key (the unstruck
+  string beats against the others), so the late sizes are medians. Velocity makes no difference
+  (the missed string is linear).
 - That gain over time is applied to the whole partial, g(t) = late − (late − early)·e^{−t/τ}, as
   a second, faster-fading copy of each component. Scaling a partial's modes one by one (the fast
   ones down, the slow ones up) undoes the way they were fitted to add up: C4 came out 2 dB
@@ -1233,8 +1255,8 @@ Measured (velocity 90, against the same note without the pedal): at full pedal a
 perceptual distance. At half pedal (the felt alone) it is 3-8 % away: a shade. The first
 version's felt (25 %) was 0.3-3 % at half pedal, not to be heard.
 
-Not modelled: the two-string keys (the hammer still meets both), the sympathetic ring of the
-string left out as a tone of its own, and the pedal's own noise.
+Not modelled: the sympathetic ring of the string left out as a tone of its own (piano-model's
+beats come from it), and the pedal's own noise.
 
 ### The strings: Stiffness and Overtone Decay
 
@@ -1283,7 +1305,14 @@ nothing from those with a node under it (Touch Point's rule).
     k(n) = r × 10^(−6 dB × sin²(nπx) / 20)
 
 of itself (x: the key's strike point, as Strike Point has moved it), and the rest fades as the
-hammer lands, as the whole of it does at 0 %. The 6 dB is a judgment (`kRestrikeFeltDb`).
+hammer lands, as the whole of it does at 0 %. `kRestrikeFeltDb` is now **0.6 dB** (it was a
+judgment of 6), measured on 10d6/piano-model, which strikes the moving string with its simulated
+hammer (`tools/measure/restrike_felt.py`: a loud strike, then a soft one at 40 moments over a few
+periods, so the cross terms average out; what survives of the loud one, partials 1-10 of C3, F3,
+C4, G4 and C5). The share kept is near whole: by partial, medians −0.6, −0.7, −0.4, −1.2, +0.3,
+−0.3 dB for 1-6 (single keys swing ±4 dB, the hammer meeting the string coming or going), and no
+sin²(nπx) pattern: the felt's take at an antinode fits as 0.0 dB by least squares, 0.6 from the
+medians. The felt rests on the string a millisecond or two, too short to take much.
 
 - **Where the partial is modes** (most of the keyboard), a mode's frequency and decay are the
   same on every strike, whatever the velocity. So the kept part goes *into* the new strike's
@@ -1304,13 +1333,13 @@ Measured (`tools/measure/restrike.py`, C2-C6, under the pedal, Restrike 100 % ag
 
 | | Restrike 0 % | Restrike 100 % |
 |---|---|---|
-| loud, then soft (velocity 115, then 35 half a second later): the second after | the soft note alone | −2.4…+5.2 dB, **29-151 %** from 0 % by the perceptual distance |
-| fast uneven repeats (velocity 90, 70-130 ms apart): strike to strike, levels matched | 3-11 % | **9-48 %** |
-| … the first six partials' spread over the strikes | 0.0-0.5 dB | 1.3-3.5 dB |
-| … the weakest strike's first 30 ms against the first strike's | −0.1…+0.2 dB | −4.6…+0.1 dB |
-| … the last strike against the first | +0.0…+0.4 dB | +0.9…+5.3 dB |
-| even repeats, four a second: the passage's distance from 0 % | | 1-4 % |
-| the key let go between strikes, no pedal | | 0 % (0-2 % with Dampers at 400 %) |
+| loud, then soft (velocity 115, then 35 half a second later): the second after | the soft note alone | −1.3…+7.3 dB, **40-202 %** from 0 % by the perceptual distance (with the felt's take at 6 dB: −2.4…+5.2, 29-151 %) |
+| fast uneven repeats (velocity 90, 70-130 ms apart): strike to strike, levels matched | 3-11 % | **9-39 %** (9-48 %) |
+| … the first six partials' spread over the strikes | 0.0-0.5 dB | 2.0-4.6 dB (1.3-3.5) |
+| … the weakest strike's first 30 ms against the first strike's | −0.1…+0.2 dB | −3.7…+0.1 dB (−4.6…+0.1) |
+| … the last strike against the first | +0.0…+0.4 dB | +2.0…+7.1 dB (+0.9…+5.3) |
+| even repeats, four a second: the passage's distance from 0 % | | 2-7 % (1-4 %) |
+| the key let go between strikes, no pedal | | 0-2 % (0-5 % with Dampers at 400 %) |
 
 So it is heard where old vibration is still strong when the hammer lands: a soft strike on a
 loud note, fast repeats, the pedal down, the undamped top keys. **At an even four strikes a

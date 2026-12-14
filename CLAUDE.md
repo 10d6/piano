@@ -137,8 +137,13 @@ from CI at milestones.
   (`cmp`). Lesson: linear, Uneven 100 % left 19 of 25 keys under 7 % and Wear 50 % at 2-6 %: Edge
   does little at its low end, hence the roots. Uneven is subtle below about 50 % (say so).
   `tools/measure/surfaces.py --uneven`; preset *Worn Hammers*; test `hammer-wear`.
-- **Soft Pedal** (`play.softpedal`, CC 67; docs/MODEL.md, The soft pedal): not measured (no recordings
-  with it down), so its sizes are a judgment (`kUna…`). 0 % must stay bit-identical (`cmp`). Lesson:
+- **Soft Pedal** (`play.softpedal`, CC 67; docs/MODEL.md, The soft pedal): no recordings with it down.
+  The felt (`kUnaFelt`) is a judgment; the unison part (`kUnaPrompt*Db`, `kUnaAfter*Db`, `kUnaRate`;
+  two- and three-string keys, piano-model's layout) is sized on 10d6/piano-model, which simulates a
+  hammer missing a string (`tools/measure/unacorda.py`, against a `-DUNA_FELT=0.f` build; clone and
+  build piano-model beside this repo). Lesson: missing a string holds the note down through the
+  prompt sound, lifting it only from ~1.5 s, so the gain moves at a fixed slow rate (3 dB/s); tied
+  to the prompt's rate it came back within 0.1 s. 0 % must stay bit-identical (`cmp`). Lesson:
   never scale a partial's modes one by one: they were fitted to add up, and unequal gains made C4 2 dB
   louder at the strike; the gain over time is a second, faster-fading copy of each component in
   `PianoVoice::add` (`unaEarly`/`unaLate`/`unaExtra` are set only while a strike adds partials).
@@ -239,7 +244,8 @@ from CI at milestones.
   (it fades three times as fast as the new strike swells), so fast repeats
   can't cancel. **Restrike** (`string.restrike`, default 0 = that handover, bit-identical;
   docs/MODEL.md) adds the new strike to the old vibration instead: each old partial keeps
-  a share (the felt's take, a judgment: `kRestrikeFeltDb`; the formula is in MODEL.md, Restrike). Modal components carry a
+  a share (the felt's take, `kRestrikeFeltDb` 0.6 dB, measured on 10d6/piano-model by
+  `tools/measure/restrike_felt.py`; it was a judgment of 6; the formula is in MODEL.md, Restrike). Modal components carry a
   tag (`mid`, the mode's index + 1; move it wherever components move, as `cull` does) and the
   kept part is folded into the new strike's component for the same mode (`foldOld`: one pole,
   one component, mic gains recomputed), so repeats don't add components; the rest (no modes,

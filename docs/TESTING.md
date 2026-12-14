@@ -209,6 +209,8 @@ each. Run it after any change to the sound.
 | `mechanics.py`: pedal, release noise | pedal 1.0 dB, release 1.5 dB | ~1–3 dB |
 | `notes.py`: repeats, orderings, release, lifetime, consistency | every strike sounds at its level (steady within ~1.5 dB); the rise into it is 0.8-8.8 dB at 8/s, and at 14/s −2.2 (A0), −0.8 (A1), 0.1-0.3 (A2, C4), 4.9 dB (C5): since the dampers land 22-33 ms after key-up there (measured on grands), a key let go 28 ms before its next strike still rings into it (before: 4.6-12.2 and −0.5-7.9); the same strike repeated varies by 0.0-0.1 dB in its first 40 ms from A2 up | every strike at its level; the rise at 14/s small or below 0 in the bass (the damper hasn't landed) |
 | `dampers.py`: after key-up against `harm*` at the sfz's mix, from where the residual starts | median by register −3.1…+2.1 dB at 0.1-0.6 s on (was 10-58 dB under it by +0.3 s, then gone) | within ~3 dB |
+| `unacorda.py` (needs a `-DUNA_FELT=0.f` build and piano-model's render): the soft pedal's unison part against piano-model | three strings within 1.1 dB at every window to 7.5 s, two strings within 1.8 dB but 3-5 s (−2.6 dB, where piano-model beats) | within ~2 dB |
+| `restrike_felt.py` (piano-model only): the share of a ringing string kept by a new strike | medians −1.2…+0.3 dB on partials 1-6; the felt's take 0.0-0.6 dB (`kRestrikeFeltDb` 0.6) | — |
 
 Also:
 
