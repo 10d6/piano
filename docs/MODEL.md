@@ -616,6 +616,9 @@ aftersound decay for a medium strike.
   16 +3). It closes that gap, but moves none of the pedal's ratios (the kicked strings ring at
   their own frequencies, ~80 dB under the note), and on a pedalled chord its whole contribution is
   21-37 dB under the sound at 0.3-4.5 s: not worth its cost.
+- **The sostenuto pedal** (CC66; the kit holds the voices it catches): a key down, or held by
+  the sustain pedal, when it goes down keeps its damper up until it lifts, so its body ring and
+  its free string ring on with it (`processEvents`: `sostHeld`). Test `sostenuto`.
 - **The pedal's lift.** When the pedal goes down, the strings whose dampers
   lift get a random-phase kick per partial. Its size per band is set so the
   free strings together ring as `pedalD` does over 0.3–1.0 s. The model
@@ -1674,7 +1677,7 @@ fold toggle needed a kit fix (synthkit #26: it rewrote its own title).
 
 - **The damper's own fall** (its rate after landing): not in the recordings (Dampers, above); a
   judgment within the measured grands'.
-- **Sostenuto**, **release velocity.** (The soft pedal is modelled, not measured: above.)
+- **Release velocity.** (The soft pedal is modelled, not measured: above.)
 - **Strings coupling each other** beyond the bank's one-way drive. The bank's
   output doesn't feed back into the voices.
 - **The body ring follows one decay per band.** It's a few dB strong at

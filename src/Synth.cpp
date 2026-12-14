@@ -1166,6 +1166,11 @@ struct Piano : Synth {
   // finish while the key is held, and then its note-off has no voice to release).
   int keysDown[128] = {};
   bool pedalDown = false;
+  // The sostenuto pedal (CC66, the kit's: API.md §4): pressed, it catches the keys down and the notes
+  // the sustain pedal holds (sustained: let go while it's down), and keeps their dampers up until
+  // it lifts. The kit holds their voices; this keeps their body ring and free strings in step.
+  bool sostDown = false;
+  bool sostHeld[128] = {}, sustained[128] = {};
 
   // the kit's arpeggiator / sequencer (arp.on: 0 Off, 1 Arp, 2 Sequencer). It runs after
   // processEvents, so the keys and pedal followed there are the ones played. Its own notes lift
@@ -1186,7 +1191,7 @@ struct Piano : Synth {
   void arpDampers() {
     for (int k = 0; k < 128; ++k) {
       // the kit's notes ignore the pedal themselves, but the body ring is the key's own and follows it
-      if (arpWasUp[k] && !arpUp[k] && !keysDown[k] && !pedalDown) dampBody(k, damperRate(k, topDamper) / (damperDiv * damperMap(k, eventMapDepth)));
+      if (arpWasUp[k] && !arpUp[k] && !keysDown[k] && !pedalDown && !sostHeld[k]) dampBody(k, damperRate(k, topDamper) / (damperDiv * damperMap(k, eventMapDepth)));
       arpWasUp[k] = arpUp[k];
       arpUp[k] = false;
     }
@@ -1230,8 +1235,10 @@ struct Piano : Synth {
       int offset = std::max(e.sample, 0);   // within the host's block: the noises and the bank follow it
       float mechDb = ctx.get(mech) + kTrimDb;
       if (e.isCC(120) || e.isCC(123)) {   // all sound off / all notes off (the kit's buttons too)
-        for (int k = 0; k < 128; ++k) if (keysDown[k]) queueChange(offset, 1, k);
+        for (int k = 0; k < 128; ++k) if (keysDown[k] || sostHeld[k]) queueChange(offset, 1, k);
         for (int& k : keysDown) k = 0;
+        for (bool& k : sostHeld) k = false;   // the kit lifts the sostenuto too
+        sostDown = false;
         if (e.isCC(120)) {
           clearBody();
           clearBank();
@@ -1246,7 +1253,7 @@ struct Piano : Synth {
         float h = (1 - d) * (1 - d);
         if (h != pedalH) {
           // the dampers come down as far as the pedal lets them (a half pedal: partly)
-          if (h > 0) for (int k = 0; k < 128; ++k) if (keysDown[k] == 0) damperFalls(ctx, k, h);
+          if (h > 0) for (int k = 0; k < 128; ++k) if (keysDown[k] == 0 && !sostHeld[k]) damperFalls(ctx, k, h);
           pedalH = h;
           queueChange(offset, 4, 0, h);
         }
@@ -1260,10 +1267,30 @@ struct Piano : Synth {
         }
         if (down != pedalDown) queueChange(offset, down ? 2 : 3, 0);
         pedalDown = down;
+        if (!down) for (bool& k : sustained) k = false;
+      }
+      if (e.isCC(66)) {
+        bool down = e.value >= 0.5f;   // as the kit reads it: down from half way, no depth
+        if (down && !sostDown) {
+          for (int k = 0; k < 128; ++k) {
+            sostHeld[k] = keysDown[k] || sustained[k];
+            if (sostHeld[k] && !keysDown[k]) queueChange(offset, 0, k);   // its free string stays free
+          }
+        } else if (!down && sostDown) {
+          for (int k = 0; k < 128; ++k) {
+            if (sostHeld[k] && !keysDown[k]) {
+              queueChange(offset, 1, k);
+              if (pedalH > 0) damperFalls(ctx, k, pedalH);
+            }
+            sostHeld[k] = false;
+          }
+        }
+        sostDown = down;
       }
       int key = e.note & 127;
       if (e.isNoteOn() && e.vel > 0) {
         keysDown[key] = 1;
+        sustained[key] = false;
         bodyDamp[key] = 0;   // the damper lifts
         // in Arp mode the kit keeps the keys and plays its own notes; otherwise the key gets a voice
         if (arpType != 1 && playedPending[key] < 255) ++playedPending[key];
@@ -1278,8 +1305,11 @@ struct Piano : Synth {
                     kReleaseDb + velDb + mechDb, offset);
         }
         keysDown[key] = 0;
-        queueChange(offset, 1, key);
-        if (pedalH > 0) damperFalls(ctx, key, pedalH);
+        if (pedalDown) sustained[key] = true;
+        if (!sostHeld[key]) {   // a key the sostenuto caught keeps its damper up
+          queueChange(offset, 1, key);
+          if (pedalH > 0) damperFalls(ctx, key, pedalH);
+        }
       }
       if (e.isNoteOn()) {
         VelMap m = velocityMap(e.note, e.vel, ctx.get(touch), ctx.get(dynamics), ctx.get(toneRange), ctx.choice(velMap));
