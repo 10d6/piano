@@ -253,11 +253,12 @@ inline float charDecay(int i) {
 // How much between-key blending goes by frequency rather than by partial number (0-1).
 constexpr float kByFrequency = BY_FREQUENCY;
 // Restrike: what the hammer's felt takes from the vibration it lands on, in dB, at the partials
-// that move most under it. A judgment (nothing here measures a string struck while it rings);
-// 0 makes a restrike at 100 % a plain sum of the two strikes, which tools/measure/restrike.py
-// checks on a build with it at 0.
+// that move most under it. No recording here holds a string struck while it rings; measured on
+// 10d6/piano-model, which strikes the moving string (tools/measure/restrike_felt.py: 0.0-0.6
+// dB by fit, partials 1-6 of C3-C5; it was a judgment of 6). 0 makes a restrike at 100 % a plain
+// sum of the two strikes, which tools/measure/restrike.py checks on a build with it at 0.
 #ifndef RESTRIKE_FELT_DB
-#define RESTRIKE_FELT_DB 6.f
+#define RESTRIKE_FELT_DB 0.6f
 #endif
 constexpr float kRestrikeFeltDb = RESTRIKE_FELT_DB;
 
@@ -1546,26 +1547,34 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   // partial, and the strike, changes by the ratio of the moved spectrum to the measured one.
   // The soft pedal (una corda) shifts a grand's action sideways: the hammers meet the strings on
   // softer, less-packed felt, and from about half way down each hammer misses one string of its
-  // unison (where there are three). There are no recordings of it here, so this is the physics
-  // applied to what was measured, and a judgment in its sizes (kUna…):
+  // unison. There are no recordings of it here: the felt is a judgment (kUnaFelt), the unison
+  // part is sized on a simulation:
   //   - the felt: Hardness down by kUnaFelt (the hammer's corner 1.8 octaves lower at full pedal).
   //     At 25 it was 0.3-3 % by the perceptual distance at half pedal: not to be heard;
-  //   - the unison, from half pedal to full, on the keys with three strings (fading in F#2-C3):
-  //     struck together, the strings move in phase, press on the bridge together and lose their
-  //     energy fast (the prompt sound); with one left out, a third of the motion is out of phase,
-  //     which the bridge hardly feels and which lasts (the aftersound). So each partial starts
-  //     kUnaPromptDb lower (two strings of three) and comes back, as fast as its prompt sound
-  //     fades, to kUnaAfterDb over its usual level: quieter and rounder at the strike, but
-  //     singing on as long (Weinreich 1977). The whole partial takes that gain over time,
+  //   - the unison, from half pedal to full, on the keys with two or three strings: struck
+  //     together, the strings move in phase, press on the bridge together and lose their energy
+  //     fast (the prompt sound); with one left out, part of the motion is out of phase, which the
+  //     bridge hardly feels and which lasts (the aftersound; Weinreich 1977). So each partial
+  //     starts lower and, as the prompt sound gives way, comes back over its usual level: sizes
+  //     and rate measured on 10d6/piano-model, which simulates it (tools/measure/unacorda.py). The whole partial takes that gain over time,
   //     g(t) = late − (late − early)·e^{−t/τ}, as a second, faster-fading copy of each component
   //     (PianoVoice::add): scaling its modes one by one would undo the way they were fitted to
   //     add up (C4 came out 2 dB louder at the strike that way).
   // It is read at the strike, as on a piano: notes already ringing keep their tone.
-  constexpr float kUnaFelt = 60.f, kUnaPromptDb = -3.5f, kUnaAfterDb = 2.f, kUnaMinRate = 6.f, kUnaMaxRate = 60.f;
+#ifndef UNA_FELT
+#define UNA_FELT 60.f   // (0 for tools/measure/unacorda.py, which compares the unison part alone)
+#endif
+  constexpr float kUnaFelt = UNA_FELT;
+  // the unison part, against 10d6/piano-model (tools/measure/unacorda.py): three strings start
+  // kUnaPrompt3Db and come back to kUnaAfter3Db, two strings (F#1-E2) kUnaPrompt2Db and kUnaAfter2Db,
+  // both at kUnaRate (the gain's copy fades that much faster than its component)
+  constexpr float kUnaPrompt3Db = -2.f, kUnaAfter3Db = 2.5f, kUnaPrompt2Db = -3.6f, kUnaAfter2Db = 4.f, kUnaRate = 3.f;
+  constexpr int kFirstBichord = 30, kFirstTrichord = 41;   // F#1, F2: piano-model's (a Steinway B's) layout
   float una = std::clamp(ctx.get(synth.softPedal) * 0.01f, 0.f, 1.f);
-  float unaStr = una > 0.5f ? (una - 0.5f) * 2 * std::clamp((note - 42) / 6.f, 0.f, 1.f) : 0.f;
-  unaEarly = unaStr > 0 ? dbToGain(kUnaPromptDb * unaStr) : 1.f;
-  unaLate = unaStr > 0 ? dbToGain(kUnaAfterDb * unaStr) : 1.f;
+  bool bi = note >= kFirstBichord && note < kFirstTrichord;
+  float unaStr = una > 0.5f && note >= kFirstBichord ? (una - 0.5f) * 2 : 0.f;
+  unaEarly = unaStr > 0 ? dbToGain((bi ? kUnaPrompt2Db : kUnaPrompt3Db) * unaStr) : 1.f;
+  unaLate = unaStr > 0 ? dbToGain((bi ? kUnaAfter2Db : kUnaAfter3Db) * unaStr) : 1.f;
   unaExtra = 0;
   // (less in the top two octaves, where Hardness takes far more of a note's level: half by C7)
   float unaFelt = kUnaFelt * una * (1 - 0.5f * std::clamp((note - 72) / 24.f, 0.f, 1.f));
@@ -1930,7 +1939,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
 
     float after = drop < -0.01f ? amp * dbToGain(drop) : amp;
     float prompt = amp - after;
-    if (unaStr > 0) unaExtra = std::clamp(-s1, kUnaMinRate, kUnaMaxRate);   // the soft pedal: as fast as the prompt sound fades
+    if (unaStr > 0) unaExtra = kUnaRate;   // the soft pedal's gain moves from early to late
     float q = 0;
     if (beat > 0.05f) {
       float rr = dbToGain(beatDb);
@@ -1972,15 +1981,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       float shiftL = Ll - layerLevel(pp, 0), shiftR = Lr - layerLevel(pp, 1);
       float decScale = hasA && hasB ? std::exp(logDecay - std::log(charDecay(pp))) : 1.f;
       // the soft pedal's swell-back follows the partial's prompt sound: its loudest mode's decay
-      if (unaStr > 0) {
-        float topDb = -300.f, topDec = -20.f;
-        for (int j = P.fm; j < P.fm + P.nm; ++j) {
-          const auto& ML = pd::modeLevels[j];
-          float lv = 0.005f * (ML[l0][0] + (ML[l0 + 1][0] - ML[l0][0]) * lf + ML[l0][1] + (ML[l0 + 1][1] - ML[l0][1]) * lf);
-          if (lv > topDb) { topDb = lv; topDec = pd::modes[j].decay * decScale; }
-        }
-        unaExtra = std::clamp(-topDec, kUnaMinRate, kUnaMaxRate);
-      }
+      if (unaStr > 0) unaExtra = kUnaRate;
       // Unison spreads the modes from where the partial rings, not from their mean at the strike:
       // a loud mode gone in a tenth of a second (the strike's, its frequency loosely defined) can
       // sit far from the modes that ring on, so the measured frequency, their energy-weighted mean,

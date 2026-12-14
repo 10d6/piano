@@ -211,6 +211,8 @@ each. Run it after any change to the sound.
 | `freestrings.py`: the undamped strings above E6 ringing along (layer 12) | 29 dB weak (quartiles 24-35; layer 4: 34) | not a target yet (MODEL.md, Sympathetic resonance) |
 | `pedal.py` (needs instrument-research beside this repo): the aftersound with the pedal down against up, by register | 1.08 / 0.99 / 0.97 / 1.09 against VCSL's 0.99 / 0.98 / 1.41 / 1.62 | the middle and treble short: open (MODEL.md) |
 | `dampers.py`: after key-up against `harm*` at the sfz's mix, from where the residual starts | median by register −3.1…+2.1 dB at 0.1-0.6 s on (was 10-58 dB under it by +0.3 s, then gone) | within ~3 dB |
+| `unacorda.py` (needs a `-DUNA_FELT=0.f` build and piano-model's render): the soft pedal's unison part against piano-model | three strings within 1.1 dB at every window to 7.5 s, two strings within 1.8 dB but 3-5 s (−2.6 dB, where piano-model beats) | within ~2 dB |
+| `restrike_felt.py` (piano-model only): the share of a ringing string kept by a new strike | medians −1.2…+0.3 dB on partials 1-6; the felt's take 0.0-0.6 dB (`kRestrikeFeltDb` 0.6) | — |
 
 Also:
 
