@@ -63,6 +63,9 @@
                 },
                 {
                   "param": "tone.mech"
+                },
+                {
+                  "param": "tone.pedal"
                 }
               ]
             },
@@ -368,7 +371,7 @@
     "string.sustain": "How long notes ring. 100% is as measured.",
     "string.damper": "How long the dampers take to stop a note when you let go of the key: lower stops it sooner, higher lets it ring on longer, both the fall and the faint ring the damper leaves behind. A sustain pedal half down slows them too. Keys above E6 have no dampers, as on a grand (Top Dampers changes that).",
     "space.width": "Stereo width of the two microphones the piano was measured with.",
-    "space.room": "How much of the space you hear. The measurements are close-miked, so 0 is the dry piano.",
+    "space.room": "How much of the space you hear. The measurements are close-miked, so 0 is the dry piano. In a multi with its Room on (FX), every voice plays into the Room and its own space is off, unless the voice has Own FX.",
     "tone.attack": "How long each note takes to swell in at the strike. 100% is as measured for each key, from the recordings.",
     "tone.body": "The soundboard and room ringing on after each strike: the echo-like tail most audible on high notes. 0 dB is as measured. The key's damper stops it when you let go (above E6, where a grand has no dampers, it rings on unless Top Dampers is All keys).",
     "play.tone": "How much the tone darkens as you play softer. 100% is as recorded: each loudness has the tone the real piano had at that loudness. Lower: soft notes keep the bright, hard-struck tone while staying quiet (0%: every note has the hardest strike's tone). Higher: soft notes turn darker and rounder still. Only the tone changes, not the level; listen on soft and medium notes.",
@@ -419,7 +422,8 @@
     "hammer.material": "With Morph on: what the hammer is made of. 0% felt (the piano as measured), 25% worn felt (bright only when struck hard), 50% leather on a light hammer (thinner and brighter, an early piano), 75% wood (lighter and harder still), 100% metal (a tack in a full-weight hammer: bright and full). A route from velocity or a random value here gives each note its own hammer.",
     "hammer.wear": "Felt packed hard by years of playing. 0% is new felt. Higher makes the hammers harder and brighter, as Edge does, most around the middle of the keyboard, where a piano is played most, and a third as much at its ends. Play a scale from the bass to the top to hear it come and go.",
     "hammer.uneven": "Every key its own hammer. 0% is an evenly voiced piano. Higher makes some keys' felt softer and duller, others' harder and brighter, and their hammers a little lighter or heavier: always the same on the same key, unlike a random route, which changes with every strike. Play neighbouring keys one after another to hear it.",
-    "keys.depth": "How far every key map takes its keys from the global settings: 0 % plays the piano as set, 100 % as drawn, 200 % twice as far. Lower to hear the piano before it aged; modulate it to age and restore it as you play."
+    "keys.depth": "How far every key map takes its keys from the global settings: 0 % plays the piano as set, 100 % as drawn, 200 % twice as far. Lower to hear the piano before it aged; modulate it to age and restore it as you play.",
+    "tone.pedal": "The sustain pedal's own sound, on top of Key & Pedal: its thump going down and up, and the strings ringing as the dampers lift. Lower for a quieter pedal; at the bottom it's off. In a multi, every voice is a whole piano with its own pedal, so the factory multis turn it off on all but one voice, and the pedal isn't heard twice."
   },
   "keyboard": true
 }

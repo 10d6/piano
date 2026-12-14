@@ -1,0 +1,84 @@
+{
+ "multi": {
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "piano",
+  "name": "Quiet zone",
+  "parts": [
+   {
+    "preset": "init",
+    "params": {
+     "space.room": 0
+    }
+   }
+  ],
+  "zones": [
+   {
+    "part": 0,
+    "gain": -40
+   }
+  ]
+ },
+ "length": 2.5,
+ "events": [
+  {
+   "t": 0.05,
+   "on": 48,
+   "vel": 90
+  },
+  {
+   "t": 0.05,
+   "on": 60,
+   "vel": 90
+  },
+  {
+   "t": 0.05,
+   "on": 64,
+   "vel": 90
+  },
+  {
+   "t": 0.05,
+   "on": 67,
+   "vel": 90
+  },
+  {
+   "t": 0.6,
+   "off": 48
+  },
+  {
+   "t": 0.6,
+   "off": 60
+  },
+  {
+   "t": 0.6,
+   "off": 64
+  },
+  {
+   "t": 0.6,
+   "off": 67
+  }
+ ],
+ "expect": {
+  "soundBy": 0.1,
+  "silentAfter": 1.2,
+  "limiterBelow": 1,
+  "levelAt": [
+   {
+    "t": 0.3,
+    "above": -66
+   },
+   {
+    "t": 0.3,
+    "below": -61
+   },
+   {
+    "t": 0.68,
+    "below": -79
+   },
+   {
+    "t": 0.9,
+    "below": -102
+   }
+  ]
+ }
+}

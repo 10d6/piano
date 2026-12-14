@@ -225,10 +225,20 @@ Bar, Beat or Free, the wheel, the beat). With no routes the piano is as measured
 pumping the level on every beat) and *Tidal Arp* (a 4-bar Shape swelling the arpeggiator's
 phrase).
 
+**Multis** (synthkit's): up to eight pianos at once, each a whole piano with its own preset,
+split across the keyboard or layered, by key and velocity (**Layers**), into one shared room
+(**FX**: the Room; a voice with **Own FX** keeps its own Space). The sound menu has three factory
+multis: *Prepared Below* (the grand above middle C, *Prepared Sonata* below), *Felt Layer* (a
+felt-muted piano joining the grand as you play softer) and *Octave Bass* (below middle C, the
+grand doubled an octave down). In them the extra voices don't make a second pedal sound (the new
+**Pedal** control, in Tone), and a layered voice doesn't make its keys' noise or the strings' halo
+twice either (Key & Pedal and Resonance down). Each voice costs as much as a piano: a layer
+plays smoothly in the plugin, but may not keep up in the browser.
+
 **The page** has two tabs. **Piano** holds the instrument (Playing, Tone, Strings, Space).
 **Synthesis** holds the creative parts, each folding at its title: Partial Arp, Touch Point, Listening Point, Arp / Sequencer,
 its pattern, note and phrase envelopes, LFO 1-4, Shape 1-4 and the Mod Matrix (open by default).
-Output stays below both. The page remembers which tab and panels you left open; **Modulate…**
+Level, pan, transpose, scale and echo are on the voice strip above the tabs. The page remembers which tab and panels you left open; **Modulate…**
 (right-click a knob) opens the matrix wherever it is.
 
 docs/MODEL.md has how these work.
@@ -309,6 +319,7 @@ The browser page and the plugins are built the same way as in synthkit: see
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |
 | `tools/listen/` | a blind listening test page against the recordings, and its analysis against the perceptual distance; A/Bs of the strike (`ab_strike.py`) and the body's ring (`ab_ring.py`) against their recorded versions |
 | `presets/` | factory presets (`init.json` is what a new instance starts on) |
+| `multis/` | factory multis (API.md §5b) |
 | `tests/` | render scenarios checked in CI |
 | `ui/layout.json` | the panel layout (and `ui/custom.js` for custom widgets, `ui/style.css` for styles, or `ui/page.js` for a page of the synth's own: API.md §9a) |
 | `synthkit/` | the kit, as a pinned submodule |
