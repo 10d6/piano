@@ -1695,6 +1695,32 @@ The page puts all of this, the Partial Arp and the kit's arpeggiator in a **Synt
 one wide accordion (`ui/layout.json`), every panel folded but the matrix. The pattern panel's
 fold toggle needed a kit fix (synthkit #26: it rewrote its own title).
 
+## Multis
+
+`features.multi` (synthkit, API.md §5b): up to eight parts, each a whole engine of this piano
+with its own patch, voices, free strings and body, chosen by zones (key, velocity, channel). What
+makes piano right in one (docs/MODEL.md, Voices: a note's level; Space: the shared Room):
+
+- **A note's level** (a zone's gain and fades, an echo's decay) reaches what the synth plays for
+  the note: a −40 dB zone is 40 dB quieter in every window (test `zone-quiet`).
+- **One room.** With the multi's Room on, each part plays into it and its own Space is off.
+- **One pedal.** Every part is a whole piano with its own pedal: the thump and the lift's ring
+  would sound once per part. **Pedal** (`tone.pedal`, Tone; dB on top of Key & Pedal, off at its
+  bottom, default 0 dB: bit-identical) sets the pedal's own sound alone, so a part can keep its
+  keys' noise (a split) and drop the pedal's. The factory multis turn it off on every part but
+  the first; a layered part (playing the same keys as another) also has Key & Pedal and
+  Resonance at the bottom, so its keys' noise and the strings' halo aren't doubled.
+- **Factory multis** (`multis/`): *Prepared Below* (Grand from C4 up, *Prepared Sonata* below),
+  *Felt Layer* (Grand everywhere, *Felt Mute* layered from velocity 1 to 90, fading out over the
+  top 40), *Octave Bass* (Grand everywhere, *Octave Down*, the grand an octave lower at −4 dB,
+  below C4, fading in over 4 keys). All three in the Room (Hall, −4 dB). Speed, native, the demo
+  passage: a single voice 8.2× realtime; *Prepared Below* 6.4×, *Felt Layer* 6.6×, *Octave Bass*
+  4.7×. The browser plays a single voice at about 1.2×, so a split is near its edge and a layer
+  past it: layers are for the plugin. (The kit's browser benchmark can't play a multi yet.)
+- **Start-up**: eight engines are prepared whether or not they're in use, and memory grows with
+  them (about 108 MB resident natively, against 20 for one piano); the reverb's spaces are shared
+  between them (Space, above), so eight take 0.26 s.
+
 ## What isn't modelled (yet)
 
 - **The damper's own fall** (its rate after landing): not in the recordings (Dampers, above); a
@@ -1724,7 +1750,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 |---|---|---|
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
-| Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of three left out (The soft pedal, above) |
+| Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |
@@ -1735,6 +1761,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Wear, Uneven | `hammer.wear`, `hammer.uneven` | felt packed hard where the piano is played most; every key its own hammer |
 | Body | `tone.body` | body ring level |
 | Key & Pedal | `tone.mech` | mechanical noises, and the pedal's lift ring |
+| Pedal | `tone.pedal` | the sustain pedal's own sound alone (its thump and lift ring), on top of Key & Pedal; off at its bottom (Multis, below) |
 | Unison | `string.unison` | beat offsets and cluster spreads |
 | Stretch | `string.stretch` | stretch tuning, 0 = equal temperament |
 | Stiffness | `string.stiffness` | the strings' inharmonicity, % of measured (0: harmonic) |

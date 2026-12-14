@@ -1,0 +1,44 @@
+{
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "piano",
+  "name": "Prepared Below",
+  "parts": [
+    {
+      "patch": {
+        "synthkit": 1,
+        "synth": "piano",
+        "patchVersion": 2,
+        "name": "Grand",
+        "params": {}
+      }
+    },
+    {
+      "preset": "prepared-sonata",
+      "params": {
+        "tone.pedal": -40
+      }
+    }
+  ],
+  "zones": [
+    {
+      "part": 0,
+      "key": [
+        60,
+        127
+      ]
+    },
+    {
+      "part": 1,
+      "key": [
+        0,
+        59
+      ]
+    }
+  ],
+  "bus": {
+    "on": true,
+    "space": "Hall",
+    "level": -4
+  }
+}

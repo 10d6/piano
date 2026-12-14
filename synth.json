@@ -13,6 +13,7 @@
     "arp": true,
     "standardLfos": 4,
     "shapes": 4,
-    "modSlots": 16
+    "modSlots": 16,
+    "multi": true
   }
 }

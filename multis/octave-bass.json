@@ -1,0 +1,53 @@
+{
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "piano",
+  "name": "Octave Bass",
+  "parts": [
+    {
+      "patch": {
+        "synthkit": 1,
+        "synth": "piano",
+        "patchVersion": 2,
+        "name": "Grand",
+        "params": {}
+      }
+    },
+    {
+      "patch": {
+        "synthkit": 1,
+        "synth": "piano",
+        "patchVersion": 2,
+        "name": "Octave Down",
+        "params": {
+          "tone.mech": -40,
+          "string.resonance": -40,
+          "tone.pedal": -40,
+          "sk.transpose": -12,
+          "master": -4
+        }
+      }
+    }
+  ],
+  "zones": [
+    {
+      "part": 0
+    },
+    {
+      "part": 1,
+      "key": [
+        0,
+        59
+      ],
+      "keyFade": [
+        0,
+        4
+      ]
+    }
+  ],
+  "bus": {
+    "on": true,
+    "space": "Hall",
+    "level": -4
+  }
+}

@@ -432,7 +432,7 @@ struct PianoVoice : Voice {
 };
 
 struct Piano : Synth {
-  Param touch, dynamics, toneRange, softAttack, softPedal, velMap, bright, attack, hammer, hardness, strikePoint, strikeDepth, body, mech, unison, stretch, stiffness, overtoneDecay, sustain, damper,
+  Param touch, dynamics, toneRange, softAttack, softPedal, velMap, bright, attack, hammer, hardness, strikePoint, strikeDepth, body, mech, pedalNoise, unison, stretch, stiffness, overtoneDecay, sustain, damper,
       resonance, topDampers, width, room, arpPattern, arpScale, arpLow, arpHigh, arpRate, arpSync, arpDivision,
       arpOverlap, arpBoost, arpOthers, arpGroup, arpWidth, touchPress, touchPoint, touchWidth, restrike, touchSnap, touchDry, listenDepth, listenPoint, listenWidth, spaceType, spaceDecay, spaceSize, spacePredelay,
       spaceDamping, spaceEarly, spaceLowCut, spaceHighCut, hamEdge, hamWeight, hamCore, hamMorph, hamMaterial, hamWear, hamUneven, keysDepth;
@@ -465,6 +465,9 @@ struct Piano : Synth {
     strikePoint = b.add("tone.strikepoint").name("Strike Point").range(2, 50).log().def(12).unit("%").modulatable().group("Tone");
     strikeDepth = b.add("tone.strikedepth").name("Strike Depth").range(0, 100).def(0).unit("%").modulatable().group("Tone");
     mech = b.add("tone.mech").name("Key & Pedal").range(-40, 12).def(0).unit("dB").group("Tone");
+    // the sustain pedal's own sound alone, on top of Key & Pedal (its thump, and the strings' ring as
+    // the dampers lift): a multi's extra voices turn it off, so the pedal isn't heard twice
+    pedalNoise = b.add("tone.pedal").name("Pedal").range(-40, 12).def(0).unit("dB").group("Tone");
     unison = b.add("string.unison").name("Unison").range(0, 300).def(100).unit("%").modulatable().group("Strings");
     stretch = b.add("string.stretch").name("Stretch").range(0, 200).def(100).unit("%").group("Strings");
     stiffness = b.add("string.stiffness").name("Stiffness").range(0, 800).def(100).unit("%").group("Strings");
@@ -1077,7 +1080,8 @@ struct Piano : Synth {
       nChanges -= applied;
     }
     hostPos += n;
-    float lift = liftPending ? dbToGain(ctx.get(mech)) : 0.f;
+    float pedalDb = ctx.get(pedalNoise);
+    float lift = liftPending && pedalDb > -40.f ? dbToGain(ctx.get(mech)) * (pedalDb != 0 ? dbToGain(pedalDb) : 1.f) : 0.f;
     // the input, averaged over pairs of samples
     int steps = 0, ph = dPhase;
     float inPow = 0;
@@ -1241,6 +1245,7 @@ struct Piano : Synth {
     for (auto& e : ctx.in()) {
       int offset = std::max(e.sample, 0);   // within the host's block: the noises and the bank follow it
       float mechDb = ctx.get(mech) + kTrimDb;
+      float pedalDb = ctx.get(pedalNoise) <= -40.f ? -200.f : ctx.get(pedalNoise);   // its bottom is off
       if (e.isCC(120) || e.isCC(123)) {   // all sound off / all notes off (the kit's buttons too)
         for (int k = 0; k < 128; ++k) if (keysDown[k] || sostHeld[k]) queueChange(offset, 1, k);
         for (int& k : keysDown) k = 0;
@@ -1266,11 +1271,11 @@ struct Piano : Synth {
         }
         if (pedalDown && !down) {
           startMech(pd::pedalUpEnv[pedalTake & 1], pd::kPedalUpFrames, pd::pedalUpLevels[pedalTake & 1],
-                    kPedalUpDb + mechDb, offset);
+                    kPedalUpDb + mechDb + pedalDb, offset);
           ++pedalTake;
         } else if (!pedalDown && down) {
           startMech(pd::pedalDownEnv[pedalTake & 1], pd::kPedalDownFrames, pd::pedalDownLevels[pedalTake & 1],
-                    kPedalDownDb + mechDb, offset);
+                    kPedalDownDb + mechDb + pedalDb, offset);
         }
         if (down != pedalDown) queueChange(offset, down ? 2 : 3, 0);
         pedalDown = down;

@@ -156,6 +156,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `soft-pedal.json` | a phrase with the soft pedal down (CC 67), then a chord with it up |
 | `half-pedal.json` | a chord let go under a half pedal (CC64 at 64) fades more slowly than with the pedal up (above −52 dB 0.1 s after), and the body's ring and free strings follow (under −70 dB by 1.3 s) |
 | `echo-restrike.json` | Restrike 100 % with an echo 24 dB down on a ringing C3: the ringing note keeps its level through the echo (above −40 dB just after it; the kit's level for the echo once took it down 14 dB) |
+| `zone-quiet.json` | a multi with one zone at −40 dB: the chord 40 dB under its usual level held, just after release and 0.3 s on (the body's ring and the release noise take a note's level) |
 | `sostenuto.json` | a key caught by the sostenuto (CC 66) rings on through a staccato chord after its key comes up (above −55 dB at 2.5 s), and stops once it lifts (under −75 dB at 3.6 s) |
 | `pedal-noise.json` | the pedal's thump and the strings' ring when it goes down; silence after it comes up |
 | `demo.json` | a musical passage: sounds, limiter under 3 dB |

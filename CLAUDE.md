@@ -359,6 +359,14 @@ from CI at milestones.
   already rings: `strike` scales it by old ÷ new (`vGain`) first. API.md doesn't say this (a doc
   gap: what happens to a restarted voice's gain). Test `echo-restrike`. Pedal noises and the lift's
   ring are the part's, not a note's: they don't take it.
+- **Multis** (`features.multi`; `multis/*.json`; docs/MODEL.md, Multis): each part is a whole piano.
+  Factory multis turn **Pedal** (`tone.pedal`: the pedal's thump and lift ring alone, on top of
+  Key & Pedal; its bottom is off; 0 dB bit-identical) off on every part but the first, and a layered
+  part's Key & Pedal and Resonance to the bottom. Voices are inline patches where a preset's name
+  would be confusing ("Grand", "Octave Down"). `--check` plays every multi; stress each with
+  `--multi multis/<m>.json`; test `zone-quiet`. Layers cost a piano each (native demo: 8.2× alone,
+  4.7-6.6× in the factory multis): the browser (≈1.2× alone) can't keep up with a layer, so
+  layers are tested in the plugin. The kit's `bench-web.cjs` can't play a multi (a kit gap).
 - **Space and the shared Room**: with `ctx.bus().shared` the own Space isn't fed (it rings out). The
   spaces are built once per process (`Reverb::shared`, a mutex natively; the browser's WASI build
   has no threads or `<mutex>`): keep each instance's tail a copy of the measured one, or renders
@@ -372,7 +380,8 @@ from CI at milestones.
   (`ctx.releaseVelocity()`), greyed-out controls (`enabledWhen`, for Morph), `cc.N` mod sources,
   multis (`features.multi`), the shared Room and `MidiEvent::gain` (zones, echo), the EQ.
 - Kit gaps found so far (candidates for synthkit PRs): velocity on the computer keys (always
-  100), API.md silent on a restarted voice's gain (applied to the whole voice, at once), parameter
+  100), API.md silent on a restarted voice's gain (applied to the whole voice, at once), `bench-web.cjs`
+  without multis, a part's own name in a multi file (other than an inline patch's), parameter
   access in `Voice::start`, an arp flag on the `NoteOn` that `allocateVoice`
   sees (`StartInfo::arp` comes only after the slot is chosen), a way for the page to show that one control
   holds others (Morph: greyed-out knobs), a random seed per LFO that
