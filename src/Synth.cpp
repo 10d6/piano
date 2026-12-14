@@ -120,12 +120,15 @@ float measuredCents(int note) {
 //   point   where along the string an object sits, a share of its length from the nearer end,
 //           0.02-0.5 (0.13 when not drawn; alone it does nothing)
 //   mute    a rubber or felt wedge there, 0-1: damping, most on the partials with an antinode there
-//   bolt    a bolt or screw there, 0-1: its mass, which detunes every partial its own way
+//   bolt    a bolt or screw there, 0-2: its mass, which detunes every partial its own way
+//   wedge   a stiff wedge there, 0-1: its stiffness, which raises every partial its own way
+//   free    the share of the key's strings left without the object, 0-1 (a trichord with a bolt
+//           between two of its strings: 1/3), which ring on at the key's own pitch
 // Unison, Stiffness and Level move with Depth in a straight line; Sustain and Dampers, whose
 // settings are logarithmic, as powers (× v^Depth).
 constexpr int kMapKeys = 88, kMapLow = 21;
 struct KeyMaps {
-  std::array<float, kMapKeys> tune{}, unison{}, hammer{}, level{}, sustain{}, damper{}, stiff{}, point{}, mute{}, bolt{};
+  std::array<float, kMapKeys> tune{}, unison{}, hammer{}, level{}, sustain{}, damper{}, stiff{}, point{}, mute{}, bolt{}, wedge{}, free{};
   KeyMaps() {
     point.fill(0.13f);
     unison.fill(1.f);
@@ -171,7 +174,7 @@ inline float touchShare(int n, float y, float w) {
   return 0.5f * (1.f - std::cos(kTwoPi * n * y) * sinc);
 }
 
-// A prepared string (Key maps: Point, Mute, Bolt; docs/MODEL.md, Preparations). A bolt or screw
+// A prepared string (Key maps: Point, Mute, Bolt, Wedge, Free; docs/MODEL.md, Preparations). A bolt or screw
 // clamped to the string at x (a fraction of its length) is a point mass mu times the string's own.
 // The string's modes are then k with
 //     sin k − mu·k·sin(kx)·sin(k(1−x)) = 0
@@ -209,15 +212,92 @@ inline float boltRatio(int n, float x, float mu) {
   }
   return static_cast<float>(0.5 * (a + b) / (n * pi));
 }
+// A mass and a spring at x together (Bolt and Wedge; a spring alone, mu = 0): the modes are the k
+// with
+//     cot(kx) + cot(k(1−x)) = mu·k − kap/k
+// (kap: the spring's stiffness × L / T, as Werner's prepared grand was fitted; instrument-research
+// tools/analysis/piano_contact.py). The left side falls from +∞ to −∞ between its poles, k = mπ/x
+// and mπ/(1−x) (the two pieces' own modes); the right side rises, so exactly one root lies between
+// two neighbouring poles, and one below the first. A pole the two series share is a mode with a
+// node at x, which the object leaves where it is. So the n-th root is the n-th partial, found by
+// bisection, and out[n] = k/(nπ) for n = 1…N (a spring raises them: > 1).
+inline void contactRatios(float xf, float muf, float kapf, float* out, int N) {
+  constexpr double pi = 3.14159265358979323846;
+  const double x = xf, mu = muf, kap = kapf, sa = pi / x, sb = pi / (1 - x);
+  auto F = [&](double k) { return 1 / std::tan(k * x) + 1 / std::tan(k * (1 - x)) - mu * k + kap / k; };
+  int ma = 1, mb = 1, n = 1;
+  double lo = 1e-9;
+  while (n <= N) {
+    double pa = ma * sa, pb = mb * sb, p = std::min(pa, pb);
+    double a = lo, b = p;
+    for (int it = 0; it < 48; ++it) {
+      double m = 0.5 * (a + b);
+      if (F(m) > 0) a = m; else b = m;
+    }
+    out[n] = static_cast<float>(0.5 * (a + b) / (n * pi));
+    ++n;
+    if (std::fabs(pa - pb) <= 1e-9 * p) {   // a node at x: this mode is the bare string's
+      if (n <= N) out[n] = static_cast<float>(p / (n * pi));
+      ++n;
+      ++ma;
+      ++mb;
+    } else if (pa < pb) {
+      ++ma;
+    } else {
+      ++mb;
+    }
+    lo = p;
+  }
+}
+// How strongly a prepared string's modes are struck and heard, against the bare string's
+// (docs/MODEL.md, Preparations). Mode n of a string with an object at x is A·sin(ks) before it and
+// B·sin(k(1−s)) after (A = sin(k(1−x)), B = sin(kx): they meet at x), with a modal mass of
+// ∫φ² + mu·φ(x)². Scaled to the bare string's (½), the hammer at xh excites it by φ(xh) and the
+// bridge (s = 1) hears its slope, B·k, over k. The bare mode gives sin(nπ·xh) and 1. A mode the
+// object splits off onto the hammer's piece is struck hard but hardly reaches the bridge, and one
+// that lives past the object the other way round: what Werner's prepared grand shows (the
+// strongest components of a wedge near the hammer are the short piece's, 5-10 × f0). The hammer
+// is wh of the string wide (its sin is averaged over that: × sinc), and both excitations keep a
+// floor of 0.1, the low bass's measured notch depth (Strike Point's eps), so a bare notch isn't
+// undone into a resonance.
+inline void contactGains(float xf, float muf, float xhf, float whf, const float* ratio, float* gain, int N) {
+  constexpr double pi = 3.14159265358979323846;
+  const double x = xf, mu = muf, xh = xhf, hw = 0.5 * whf, e2 = 0.01;
+  auto wide = [&](double k) { double u = k * hw; return u > 1e-9 ? std::sin(u) / u : 1.0; };
+  for (int n = 1; n <= N; ++n) {
+    double k = ratio[n] * n * pi, A = std::sin(k * (1 - x)), B = std::sin(k * x);
+    if (std::fabs(A) < 1e-12 && std::fabs(B) < 1e-12) {   // a node at x: the bare mode
+      gain[n] = 1.f;
+      continue;
+    }
+    double sx = std::sin(k * x);
+    double m = A * A * (x / 2 - std::sin(2 * k * x) / (4 * k)) + B * B * ((1 - x) / 2 - std::sin(2 * k * (1 - x)) / (4 * k)) +
+               mu * A * A * sx * sx;
+    double sc = 1 / std::sqrt(2 * std::max(m, 1e-30));
+    double ep = sc * (xh < x ? A * std::sin(k * xh) : B * std::sin(k * (1 - xh))) * wide(k), op = sc * B;
+    double eb = std::sin(n * pi * xh) * wide(n * pi);
+    gain[n] = static_cast<float>(std::sqrt((ep * ep + e2) / (eb * eb + e2)) * std::fabs(op));
+  }
+}
 constexpr float kMuteWidth = 0.03f;      // a rubber or felt wedge's width, as a share of the string
 constexpr float kMuteMaxDb = 1500.f;     // its damping (dB/s) at Mute 100 %, where its share is whole
 constexpr float kBoltMaxMu = 3.f;        // a bolt's mass at Bolt 100 %, × the string's
 constexpr float kBoltFrictionDb = 40.f;  // and the damping its contact adds at 100 % (dB/s, whole share)
-// A key's preparation, as Depth leaves it: where, the mute's damping and the bolt's mass.
+constexpr float kWedgeMaxK = 1000.f;     // a wedge's stiffness at Wedge 100 %, × T / L (Werner's: 20-700)
+// A key's preparation, as Depth leaves it: where, the mute's damping, the bolt's mass, the wedge's
+// stiffness and the share of the strings left free.
 struct Prep {
-  float y = 0.13f, muteDb = 0, mu = 0, boltDb = 0;
-  bool any() const { return muteDb > 0 || mu > 0; }
+  float y = 0.13f, muteDb = 0, mu = 0, boltDb = 0, kap = 0, free = 0;
+  bool any() const { return muteDb > 0 || mu > 0 || kap > 0; }
 };
+// every partial's frequency share under a preparation, out[1…N]
+inline void prepRatios(const Prep& p, float* out, int N) {
+  if (p.kap > 0) {
+    contactRatios(p.y, p.mu, p.kap, out, N);
+  } else {
+    for (int n = 1; n <= N; ++n) out[n] = boltRatio(n, p.y, p.mu);
+  }
+}
 // The extra damping (dB/s) and the frequency share of partial n under a preparation.
 inline float prepDbOf(const Prep& p, int n) {
   return (p.muteDb > 0 ? p.muteDb * touchShare(n, p.y, kMuteWidth) : 0.f) +
@@ -228,12 +308,14 @@ inline Prep prepOf(const KeyMaps& m, int note, float d) {
   int i = mapIndex(note);
   Prep p;
   p.y = std::clamp(m.point[i], 0.02f, 0.5f);
-  float mute = m.mute[i] * d, bolt = m.bolt[i] * d;
+  float mute = m.mute[i] * d, bolt = m.bolt[i] * d, wedge = m.wedge[i] * d;
   if (mute > 0) p.muteDb = kMuteMaxDb * mute * mute;
   if (bolt > 0) {
     p.mu = kBoltMaxMu * bolt * bolt;
     p.boltDb = kBoltFrictionDb * bolt;
   }
+  if (wedge > 0) p.kap = kWedgeMaxK * wedge * wedge;
+  p.free = std::clamp(m.free[i] * d, 0.f, 1.f);
   return p;
 }
 
@@ -368,10 +450,18 @@ struct PianoVoice : Voice {
   // Touch Point (touch.*): the finger's extra decay per partial number (dB/s, positive; all 0
   // with no finger on the string), and the settings it was worked out from
   float touchDb[kMaxPartials + 1] = {};
-  // the key's preparation (Key maps: Point, Mute, Bolt), set at each strike: each partial's extra
+  // the key's preparation (Key maps: Point, Mute, Bolt, Wedge, Free), set at each strike: each partial's extra
   // damping (dB/s) and the share of its frequency it keeps. Unused unless prepared.
   bool prepared = false;
-  float prepDb[kMaxPartials + 1] = {}, prepRatio[kMaxPartials + 1] = {};
+  float prepDb[kMaxPartials + 1] = {}, prepRatio[kMaxPartials + 1] = {}, prepGain[kMaxPartials + 1] = {};
+  float prepX = 0.13f, prepMu = 0;   // where the object sits and its mass, for prepGain
+  bool prepShaped = false;           // a bolt or wedge: the modes change shape (a mute alone doesn't)
+  float prepComp = 1;                // and the loudness kept (as pointComp)
+  // Free: the share of the strike that goes to the strings without the object, as components of
+  // their own (freeStr) that the preparation doesn't touch; freeNext marks the ones addOne makes
+  float freeShare = 0;
+  bool freeNext = false;
+  bool freeStr[kCapacity] = {};
   float lastTouchPress = 0, lastTouchPoint = -1, lastTouchWidth = -1;
   bool lastTouchSnap = false;
 
@@ -446,7 +536,7 @@ struct Piano : Synth {
   float eventMapDepth = 1;   // Key Map Depth as of this host block (processEvents)
   static constexpr std::array<float, 128> kOnes = [] { std::array<float, 128> a{}; for (float& v : a) v = 1.f; return a; }();
   std::array<float, 128> bankSusK = kOnes, bankDampK = kOnes, bankStiffK = kOnes;   // each free string's map factors (× Depth)
-  Prep bankPrep[128];   // each free string's preparation (Key maps: Point, Mute, Bolt)
+  Prep bankPrep[128];   // each free string's preparation (Key maps: Point, Mute, Bolt, Wedge; the bank's one string a key takes no Free)
   // a key's damper time from its map (× the Dampers setting)
   float damperMap(int key, float depth) const { return mapPower(maps.damper[mapIndex(key)], depth); }
 
@@ -566,6 +656,8 @@ struct Piano : Synth {
         put("point", k.point, 0.13f);
         put("mute", k.mute, 0.f);
         put("bolt", k.bolt, 0.f);
+        put("wedge", k.wedge, 0.f);
+        put("free", k.free, 0.f);
       },
       .load = [](const Json& j, KeyMaps& k) {
         k = KeyMaps{};
@@ -583,7 +675,9 @@ struct Piano : Synth {
         get("stiff", k.stiff, 0.f, 4.f);
         get("point", k.point, 0.02f, 0.5f);
         get("mute", k.mute, 0.f, 1.f);
-        get("bolt", k.bolt, 0.f, 1.f);
+        get("bolt", k.bolt, 0.f, 2.f);
+        get("wedge", k.wedge, 0.f, 1.f);
+        get("free", k.free, 0.f, 1.f);
       },
       .initial = {},
     });
@@ -1017,9 +1111,15 @@ struct Piano : Synth {
     float rate = 0.5f * sr, nyq = 0.47f * rate;
     const Prep& pp = bankPrep[key];
     bool prep = pp.any();
+    float pRat[kMaxPartials + 1];
+    if (prep) {
+      int top = 1;
+      for (int i = keyFirst[key]; i < keyFirst[key] + keyLen[key]; ++i) top = std::max<int>(top, bPn[i]);
+      prepRatios(pp, pRat, std::min(top, kMaxPartials));
+    }
     for (int i = keyFirst[key]; i < keyFirst[key] + keyLen[key]; ++i) {
       float rat = stiff == 1.f || bIn[i] == 0 ? bRatio[i] : partialRatio(bPn[i], bB[i], bDev[i], stiff);
-      float f = prep ? f0 * rat * boltRatio(bPn[i], pp.y, pp.mu) : f0 * rat;
+      float f = prep ? f0 * rat * pRat[std::min<int>(bPn[i], kMaxPartials)] : f0 * rat;
       float db = overtoneDecayDb(bDecay[i], rat, gamma) / sus - dmp * bDampMul[i] - (prep ? prepDbOf(pp, bPn[i]) : 0.f);
       float rad = bIn[i] != 0 && f < nyq ? std::pow(10.f, db * 0.05f / rate) : 0.f;
       bPr[i] = rad * std::cos(kTwoPi * f / rate);
@@ -1066,7 +1166,7 @@ struct Piano : Synth {
         // by more than 1 % (a modulated Depth would otherwise solve every prepared string a block)
         Prep pp = prepOf(maps, key, mapDepth), &old = bankPrep[key];
         auto moved = [&](float a, float b) { return drawn ? a != b : std::fabs(a - b) > 0.01f * std::max(a, b); };
-        if (pp.y != old.y || moved(pp.muteDb, old.muteDb) || moved(pp.mu, old.mu) || pp.any() != old.any()) {
+        if (pp.y != old.y || moved(pp.muteDb, old.muteDb) || moved(pp.mu, old.mu) || moved(pp.kap, old.kap) || pp.any() != old.any()) {
           old = pp;
           keyPoles[key] = false;
         }
@@ -1443,15 +1543,26 @@ void PianoVoice::add(float amp, float decayDb, float rat, float offHz, float pha
   if (std::fabs(back) < 1e-4f) back = 0;
   if (unaExtra > 0) amp *= back != 0 ? unaLate : unaEarly;
   int each = onset > 0 ? 2 : 1;
-  if (count + each * (back != 0 ? 2 : 1) > kCapacity) return;
+  // Free (Key maps): the strings without the object take their share as a copy of their own
+  int copies = freeShare > 0 ? 2 : 1;
+  if (count + copies * each * (back != 0 ? 2 : 1) > kCapacity) return;
   short tag = tagNext;
-  addOne(amp, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, 0);
-  tagNext = 0;   // only the component itself: its twin and the pedal's copies are passing things
-  if (onset > 0) addOne(-amp, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, onset);
-  if (back != 0) {
-    addOne(-back, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, unaExtra);
-    if (onset > 0) addOne(back, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, unaExtra + onset);
+  for (int c = 0; c < copies; ++c) {
+    float sh = copies == 1 ? 1.f : c == 0 ? 1.f - freeShare : freeShare;
+#ifndef NO_PREP_GAINS   // a test build without them (tools/measure/prepared.py)
+    if (prepShaped && prepared) sh *= c == 0 ? prepGain[curPn] * prepComp : prepComp;
+#endif   // the object's own modes, struck and heard
+    float a = amp * sh, bk = back * sh;
+    freeNext = c == 1;
+    addOne(a, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, 0);
+    tagNext = 0;   // only the component itself: its twin and the pedal's copies are passing things
+    if (onset > 0) addOne(-a, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, onset);
+    if (bk != 0) {
+      addOne(-bk, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, unaExtra);
+      if (onset > 0) addOne(bk, decayDb, rat, offHz, phase, dmp, gl, gr, stereoPhase, unaExtra + onset);
+    }
   }
+  freeNext = false;
   tagNext = tag;
 }
 
@@ -1473,6 +1584,7 @@ void PianoVoice::addOne(float amp, float decayDb, float rat, float offHz, float 
   pnum[i] = static_cast<unsigned char>(curPn);
   gPrev[i] = pnGain[curPn];
   mid[i] = tagNext;
+  freeStr[i] = freeNext;
 }
 
 // Restrike: the mode j has just been added at `at` by a new strike, and the vibration from
@@ -1592,11 +1704,14 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   {   // the key's preparation, as it is struck: it stays on the string until the next strike
     Prep pp = prepOf(keyMap, static_cast<int>(note), mapDepth);
     prepared = pp.any();
-    if (prepared)
-      for (int n = 1; n <= kMaxPartials; ++n) {
-        prepDb[n] = prepDbOf(pp, n);
-        prepRatio[n] = boltRatio(n, pp.y, pp.mu);
-      }
+    freeShare = prepared ? pp.free : 0.f;
+    if (prepared) {
+      for (int n = 1; n <= kMaxPartials; ++n) prepDb[n] = prepDbOf(pp, n);
+      prepRatios(pp, prepRatio, kMaxPartials);
+      prepX = pp.y;
+      prepMu = pp.mu;
+      prepShaped = pp.mu > 0 || pp.kap > 0;
+    }
   }
   if (mapLevel != 0) gainDb += mapLevel;
   float bright = ctx.get(synth.bright);
@@ -1930,6 +2045,48 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     for (int i = 0; i < old; ++i)
       if (mid[i] > 0) synth.modeSlot[mid[i] - 1] = static_cast<short>(i);
   }
+  if (prepared) {   // where the hammer meets the prepared string, and how deep its notches are
+    float xh = std::min((pd::strikeX[s.a] + (pd::strikeX[s.b] - pd::strikeX[s.a]) * s.w) * strikeScale, 0.5f);
+    // the hammer's width, about 2 cm, on a string about 0.62 m long at C4, ×1.89 an octave down
+    // (to 1.7 m: a grand's bass is shortened)
+    float len = std::min(0.62f * std::pow(1.89f, (60.f - note) / 12.f), 1.7f);
+    if (prepShaped) {
+      contactGains(prepX, prepMu, xh, std::clamp(0.02f / len, 0.005f, 0.25f), prepRatio, prepGain, kMaxPartials);
+      // Loudness, as Strike Point keeps it (pointComp): the note's energy over its first half
+      // second stays the bare string's, so an object changes the sound's colour, not its level
+      // (Werner's takes don't say how loud each note was against the bare piano). The free
+      // strings' share starts in step with the prepared one: (1 − s)·gain + s.
+      double p0 = 0, p1 = 0;
+      for (const auto& side : {std::pair<int, float>{s.a, 1 - s.w}, std::pair<int, float>{s.b, s.w}}) {
+        const pd::Key& kk = pd::keys[side.first];
+        for (int i = kk.first; i < kk.first + kk.count; ++i) {
+          const pd::Partial& Q = pd::partials[i];
+          auto lasts = [](float dec) {
+            double k = std::max(0.1f, -dec) * 0.2302585;
+            return (1 - std::exp(-0.5 * k)) / k;
+          };
+          double g = 0;
+          if (Q.nm > 0) {
+            for (int j = Q.fm; j < Q.fm + Q.nm; ++j)
+              for (int mic = 0; mic < 2; ++mic) {
+                const auto& ML = pd::modeLevels[j];
+                g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(pd::modes[j].decay);
+              }
+          } else {
+            g = 0.5 * (std::pow(10.0, layerLevel(i, 0) / 10.0) + std::pow(10.0, layerLevel(i, 1) / 10.0)) * lasts(shape(Q.s1));
+          }
+          g *= side.second;
+          double a = Q.n <= kMaxPartials ? (1 - freeShare) * prepGain[Q.n] + freeShare : 1.0;
+          p0 += g;
+          p1 += g * a * a;
+        }
+      }
+      prepComp = p0 > 0 && p1 > 0 ? std::clamp(static_cast<float>(std::sqrt(p0 / p1)), 0.25f, 4.f) : 1.f;   // ±12 dB at most
+    } else {
+      for (float& g : prepGain) g = 1.f;
+      prepComp = 1.f;
+    }
+  }
   nzRise = 1;
   nzRiseMul = std::exp(-1.f / (tau * sr));
   int layerNear = static_cast<int>(std::lround(lp));
@@ -2120,7 +2277,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
           re[c] = re[i] * k; im[c] = im[i] * k; pr[c] = pr[i]; pi[c] = pi[i];
           wl[c] = wl[i]; wrr[c] = wrr[i]; wri[c] = wri[i];
           ratio[c] = ratio[i]; offset[c] = offset[i]; centre[c] = centre[i]; decay[c] = decay[i]; damp[c] = damp[i]; extra[c] = extra[i];
-          pnum[c] = pnum[i]; gPrev[c] = gPrev[i]; mid[c] = mid[i];
+          pnum[c] = pnum[i]; gPrev[c] = gPrev[i]; mid[c] = mid[i]; freeStr[c] = freeStr[i];
           re[i] *= 1 - k;
           im[i] *= 1 - k;
         }
@@ -2431,11 +2588,12 @@ void PianoVoice::updatePoles(float pitchHz, float sustainScale, float unisonScal
   // decay lacks of it (none where it already fades faster)
   float ring = pd::damperRing[std::clamp(note - 21, 0, 87)];
   for (int i = 0; i < count; ++i) {
-    float f = (prepared ? pitchHz * ratio[i] * prepRatio[pnum[i]] : pitchHz * ratio[i]) + centre[i] +
+    bool pp = prepared && !freeStr[i];
+    float f = (pp ? pitchHz * ratio[i] * prepRatio[pnum[i]] : pitchHz * ratio[i]) + centre[i] +
               (offset[i] - centre[i]) * unisonScale;
     float own = overtoneDecayDb(decay[i], ratio[i], gamma) / sustainScale - extra[i];
     float added = dStage == 1 ? damp[i] : dStage == 2 ? std::max(ring + own, 0.f) : 0.f;
-    float db = own - added * dampMul - touchDb[pnum[i]] - (prepared ? prepDb[pnum[i]] : 0.f);
+    float db = own - added * dampMul - touchDb[pnum[i]] - (pp ? prepDb[pnum[i]] : 0.f);
     float rad = f < nyq ? std::pow(10.f, db * 0.05f / sr) : 0.f;
     float w = kTwoPi * f / sr;
     pr[i] = rad * std::cos(w);
@@ -2523,7 +2681,7 @@ void PianoVoice::cull() {
       re[i] = re[j]; im[i] = im[j]; pr[i] = pr[j]; pi[i] = pi[j];
       wl[i] = wl[j]; wrr[i] = wrr[j]; wri[i] = wri[j];
       ratio[i] = ratio[j]; offset[i] = offset[j]; centre[i] = centre[j]; decay[i] = decay[j]; damp[i] = damp[j]; extra[i] = extra[j];
-      pnum[i] = pnum[j]; gPrev[i] = gPrev[j]; mid[i] = mid[j];
+      pnum[i] = pnum[j]; gPrev[i] = gPrev[j]; mid[i] = mid[j]; freeStr[i] = freeStr[j];
       re[j] = im[j] = pr[j] = pi[j] = wl[j] = wrr[j] = wri[j] = 0;
       gPrev[j] = 1;
     } else {

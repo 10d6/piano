@@ -12,11 +12,11 @@
 //
 // keyMap: the Keys tab's editor for the key maps (custom state "keys", src/Synth.cpp KeyMaps):
 // one bar per key, A0 to C8, for the map chosen above it (Tuning, Unison, Hammer, Level, Sustain,
-// Dampers, Stiffness; and, Prepared, Point, Mute, Bolt). Drag
+// Dampers, Stiffness; and, Prepared, Point, Mute, Bolt, Wedge, Free). Drag
 // across the bars to draw (one undo step per drag); double-click a bar to put that key back.
 // The strip of keys under the bars plays each key. The buttons fill a map at once: Reset, Smooth,
-// Randomize (this map), Prepare (Point, Mute and Bolt: some keys from C2 to C7 get an object on
-// their strings) and Age Piano (every other map, a worn piano's pattern: most wear in the middle,
+// Randomize (this map), Prepare (the Prepared maps: some keys from C2 to C7 get an object on
+// their strings, sized as on Werner's measured prepared grand) and Age Piano (every other map, a worn piano's pattern: most wear in the middle,
 // where a piano is played most), both by Amount.
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -219,7 +219,7 @@ const MAPS = {
   point: {
     label: "Point", group: "Prepared", lo: 0.02, hi: 0.5, neutral: 0.13, log: true, unit: "",
     text: (v) => { const n = Math.round(1 / v); return `${(v * 100).toFixed(1)} % along the string${Math.abs(v * n - 1) < 0.002 ? ` (1/${n})` : ""}`; },
-    info: "Where along each key's string its Mute or Bolt sits, as a share of the string from the nearer end (2-50 %; it does nothing alone). At 1/2, 1/3, 1/4… (the bars snap there) a mute leaves a harmonic: the partials with a node there ring on. Faded bars are keys with nothing on them.",
+    info: "Where along each key's string its Mute, Bolt or Wedge sits, as a share of the string from the nearer end (2-50 %; it does nothing alone). At 1/2, 1/3, 1/4… (the bars snap there) a mute leaves a harmonic: the partials with a node there ring on. Faded bars are keys with nothing on them.",
   },
   mute: {
     label: "Mute", group: "Prepared", lo: 0, hi: 1, neutral: 0, unit: "",
@@ -227,12 +227,24 @@ const MAPS = {
     info: "A rubber or felt wedge between each key's strings, at its Point (0-100 %): the note thuds with its pitch and dies quickly, most on the partials that move at the Point. It applies to the notes you strike next.",
   },
   bolt: {
-    label: "Bolt", group: "Prepared", lo: 0, hi: 1, neutral: 0, unit: "",
+    label: "Bolt", group: "Prepared", lo: 0, hi: 2, neutral: 0, unit: "",
     text: (v) => (v <= 0 ? "none" : `${Math.round(v * 100)} % (${(3 * v * v).toFixed(2)}× the string's mass)`),
-    info: "A bolt or screw clamped to each key's strings at its Point (0-100 %): its mass pulls every partial down by its own amount, so the note goes inharmonic, gong-like, and lower (at 100 %, an octave or so). It applies to the notes you strike next.",
+    info: "A bolt or screw clamped to each key's strings at its Point (0-200 %): its mass pulls every partial down by its own amount, so the note goes inharmonic, gong-like, and lower (at 100 %, an octave or so), and the hammer now strikes the string's new modes. The same bolt weighs more against a shorter, thinner string: on Werner's measured prepared grand about the string's mass in the middle (35-40 %) and 5-11 times it in the top two octaves (130-190 %). It applies to the notes you strike next.",
+  },
+  wedge: {
+    label: "Wedge", group: "Prepared", lo: 0, hi: 1, neutral: 0, unit: "",
+    text: (v) => (v <= 0 ? "none" : `${Math.round(v * 100)} % (${Math.round(1000 * v * v)}× the string's own stiffness)`),
+    info: "A stiff wedge (rubber, wood, a coin) pressed between each key's strings at its Point (0-100 %): it pins the string there and raises every partial its own way, towards the two pieces' own notes, so a wedge near the hammer rings high and thin. On Werner's prepared grand 15-30 % (up to 85 %). Add Mute at the same Point for a rubber wedge's damping. It applies to the notes you strike next.",
+  },
+  free: {
+    label: "Free", group: "Prepared", lo: 0, hi: 1, neutral: 0, unit: "",
+    text: (v) => (v <= 0 ? "none: every string prepared" : `${Math.round(v * 100)} % of the strings left free`),
+    info: "The share of each prepared key's strings that its object leaves alone (0-100 %), which ring on at the key's own pitch beside the prepared sound. Cage's objects go between two strings of three: 33 % (one of two in the bass: 50 %). On Werner's prepared grand most treble notes keep their pitch this way, with the bolt's low gong under it. Does nothing on a key with no Mute, Bolt or Wedge.",
   },
 };
 const MAP_IDS = Object.keys(MAPS);
+const PREP_IDS = ["mute", "bolt", "wedge"];   // the objects (Point and Free do nothing alone)
+const hasObject = (maps, i) => PREP_IDS.some((id) => maps[id][i] > 0);
 const mapName = (i) => noteName(i + MAP_LOW);
 const isBlack = (i) => [1, 3, 6, 8, 10].includes((i + MAP_LOW) % 12);
 const clampTo = (m, v) => Math.max(m.lo, Math.min(m.hi, v));
@@ -242,7 +254,7 @@ const clampTo = (m, v) => Math.max(m.lo, Math.min(m.hi, v));
 // (in log terms for Sustain and Dampers, whose settings are logarithmic)
 const lin = (m, v) => (m.log ? Math.log(v) : v);
 const unlin = (m, x) => (m.log ? Math.exp(x) : x);
-// a map whose neutral is its bottom (Mute, Bolt: none) runs from the bottom up instead
+// a map whose neutral is its bottom (Mute, Bolt, Wedge, Free: none) runs from the bottom up instead
 const toUnit = (m, v) => {
   const x = lin(m, v), n = lin(m, m.neutral), lo = lin(m, m.lo), hi = lin(m, m.hi);
   if (m.lo === m.neutral) return (x - lo) / (hi - lo);
@@ -283,7 +295,7 @@ function keyMapWidget(el, ctx) {
       <button data-act="reset" title="Put every key of this map back as set">Reset</button>
       <button data-act="smooth" title="Average each key with its neighbours">Smooth</button>
       <button data-act="random" title="Give every key of this map its own random value, by Amount">Randomize</button>
-      <button data-act="prepare" title="Prepare the piano: put a rubber mute or a bolt, each at a point of its own, on some keys from C2 to C7 (at Amount 100 %, about half of them). Point, Mute and Bolt are drawn afresh; the other maps are left as they are">Prepare</button>
+      <button data-act="prepare" title="Prepare the piano: put a bolt, a wedge or a rubber mute, each at a point of its own, on some keys from C2 to C7 (at Amount 100 %, about half of them), sized as on Werner's measured prepared grand: bolts heavier up the keyboard, one string of three left free in the treble. The Prepared maps are drawn afresh; the others are left as they are">Prepare</button>
       <button data-act="age" title="Fill every map but the Prepared ones with a worn piano's pattern, by Amount: drifting tuning, beating unisons, packed hammers and shorter rings in the middle, uneven levels, slow dampers (now and then one that hardly stops), now and then a replaced string">Age Piano</button>
       <label class="keymap-amount">Amount <input type="range" min="0" max="100" value="50"><span>50 %</span></label>
     </div>
@@ -409,7 +421,9 @@ function keyMapWidget(el, ctx) {
     level: (a) => 6 * a * rnd(),
     point: () => 0.05 * 6 ** Math.random(),
     mute: (a) => a * Math.random(),
-    bolt: (a) => a * Math.random(),
+    bolt: (a) => 2 * a * Math.random(),
+    wedge: (a) => a * Math.random(),
+    free: (a) => a * Math.random(),
     sustain: (a) => 2 ** (a * rnd()),
     damper: (a) => 2 ** (2 * a * rnd()),
     stiff: (a) => 1 + 0.8 * a * rnd(),
@@ -425,17 +439,29 @@ function keyMapWidget(el, ctx) {
     } else if (act === "random") {
       for (let i = 0; i < MAP_KEYS; i++) arr[i] = clampTo(m, spread[current](a));
     } else if (act === "prepare") {
-      // as for a prepared piano: some keys from C2 to C7 get an object, a mute or a bolt, at a
-      // point of their own (now and then a whole division of the string, for a harmonic)
+      // as for a prepared piano: some keys from C2 to C7 get an object at a point of their own
+      // (now and then a whole division of the string, for a harmonic). Sized as Werner's
+      // measured grand (tools/measure/prepared.py): a bolt weighs about the string's mass in the
+      // middle and 5-11 times it in the top two octaves (the same bolt on a lighter string), a
+      // wedge 20-200 times the string's stiffness, often with rubber's damping; from C5 up one
+      // string of three is mostly left free, so the note keeps its pitch over the gong.
       for (let i = 0; i < MAP_KEYS; i++) {
         maps.point[i] = MAPS.point.neutral;
-        maps.mute[i] = 0;
-        maps.bolt[i] = 0;
+        for (const id of [...PREP_IDS, "free"]) maps[id][i] = 0;
         const note = i + MAP_LOW;
         if (note < 36 || note > 96 || Math.random() >= 0.5 * a) continue;
         maps.point[i] = Math.random() < 0.3 ? 1 / (2 + Math.floor(8 * Math.random())) : 0.05 * 6 ** Math.random();
-        if (Math.random() < 0.55) maps.bolt[i] = 0.25 + 0.65 * Math.random();
-        else maps.mute[i] = 0.4 + 0.6 * Math.random();
+        const r = Math.random();
+        if (r < 0.5) {
+          const mass = 0.4 * 28 ** Math.min(1, Math.max(0, (note - 48) / 42)) * 2 ** rnd();   // 0.4 at C3 → 11 at F#6
+          maps.bolt[i] = clampTo(MAPS.bolt, Math.sqrt(mass / 3));
+          if (note >= 72 && Math.random() < 0.7) maps.free[i] = 1 / 3;
+        } else if (r < 0.75) {
+          maps.wedge[i] = Math.sqrt((20 * 10 ** Math.random()) / 1000);
+          if (Math.random() < 0.6) maps.mute[i] = 0.2 + 0.6 * Math.random();
+        } else {
+          maps.mute[i] = 0.4 + 0.6 * Math.random();
+        }
       }
     } else if (act === "age") {
       // a piano long without a tuner or a technician: every map at once
@@ -505,7 +531,7 @@ function keyMapWidget(el, ctx) {
       const lit = now - (flash.get(i) || -1e9) < 600;
       g.fillStyle = i === hover || i === held || lit ? ink : accent;
       // Point does nothing on a key with nothing on its strings: faded there
-      g.globalAlpha = current === "point" && !(maps.mute[i] > 0 || maps.bolt[i] > 0) ? 0.3 : 1;
+      g.globalAlpha = (current === "point" || current === "free") && !hasObject(maps, i) ? 0.3 : 1;
       g.fillRect(i * cw + 0.5, Math.min(y, y0), Math.max(1, cw - 1), Math.max(1.5, Math.abs(y - y0)));
       g.globalAlpha = 1;
     }
@@ -514,7 +540,8 @@ function keyMapWidget(el, ctx) {
     const label = {
       tune: ["+50 cents", "−50 cents"], unison: ["400 %", "0 %"], hammer: ["harder", "softer"], level: ["+6 dB", "−18 dB"],
       sustain: ["400 %", "25 %"], damper: ["rings on (×32)", "×0.25"], stiff: ["400 %", "0 %"],
-      point: ["50 % (the middle)", "2 % (near the end)"], mute: ["100 %", "none"], bolt: ["100 %", "none"],
+      point: ["50 % (the middle)", "2 % (near the end)"], mute: ["100 %", "none"], bolt: ["200 %", "none"],
+      wedge: ["100 %", "none"], free: ["100 %", "none"],
     }[current];
     g.fillText(label[0], 3, T + 9);
     g.fillText(label[1], 3, H - Bm - 2);

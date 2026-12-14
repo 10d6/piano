@@ -1144,8 +1144,8 @@ What the first version of this control did, and why it was replaced: Design hist
 
 The Keys tab (`keys` custom state, `KeyMaps` in src/Synth.cpp, the `keyMap` widget in
 ui/custom.js): each key's own departure from the piano as set, as a worn or unevenly kept piano
-has, and three more that prepare it (Preparations, below). Not measured: judgments about what a
-technician would find. Ten maps, one value per key from A0 to C8, each moving its keys away from the global settings rather than replacing them, so the
+has, and five more that prepare it (Preparations, below). Not measured: judgments about what a
+technician would find. Twelve maps, one value per key from A0 to C8, each moving its keys away from the global settings rather than replacing them, so the
 global controls still work. **Key Map Depth** (`keys.depth`, 0-200 %, modulatable) scales every
 departure. The neutral maps, which every patch without them loads, are bit-identical to the piano
 without them; only maps that differ from neutral are saved.
@@ -1201,21 +1201,24 @@ from its maps), *Saloon Upright* 18 %, *Needs a Tuner* 5 %. Speed: unchanged (15
 
 ### Preparations
 
-Three more key maps prepare the piano, as Cage's was: an object on a key's strings. Not measured
-(no recordings of one); the mechanics of a string with an object on it, and judgments for the sizes
-(`kMute…`, `kBolt…`). `Prep` and `prepOf` in src/Synth.cpp, read as each note is struck (an object
-stays on the string till the next strike) and by the key's free string.
+Five more key maps prepare the piano, as Cage's was: an object on a key's strings. The mechanics
+of a string with an object on it, checked against a measured prepared piano: Kurt James Werner's
+recordings of the CCRMA grand prepared for Cage's *Sonatas and Interludes* (CCRMA 2011, CC BY 3.0:
+43 prepared notes, 25 also with the pedal), as 10d6/instrument-research measured and fitted them
+(data/prepared_piano_measurements; `tools/measure/prepared.py`, below). `Prep`, `prepOf`,
+`prepRatios` and `contactGains` in src/Synth.cpp, read as each note is struck (an object stays on
+the string till the next strike) and by the key's free string.
 
-- **Point** (0.02-0.5, 0.13 when not drawn): where the object sits, a share of the string from its
-  nearer end. Alone it does nothing. The page snaps it to 1/2, 1/3 … 1/16, where a mute leaves a
-  harmonic, and fades the bars of keys with nothing on them.
-- **Mute** (0-1): a rubber or felt wedge. Touch Point's rule (`touchShare`) at a fixed width,
-  `kMuteWidth` 3 % of the string, and `kMuteMaxDb` · Mute² dB/s at a whole share: partial n takes
-  ½(1 − cos(2πny)·sinc(nπw)) of it, so those with a node under the wedge ring on (at 1/2, the even
-  ones: D4's 2nd 6 dB down at 0.5-2 s, its 1st, 3rd and 5th 53-60 dB). At 13 % it thuds with its
-  pitch: D4 1-6 dB quieter in its first 0.1 s, 15-33 dB at 0.5-1 s.
-- **Bolt** (0-1): a bolt or screw clamped to the strings, a point mass μ = `kBoltMaxMu` · Bolt²
-  times the string's own (3 at 100 %). The string's modes are then the roots of
+- **Point** (0.02-0.5, 0.13 when not drawn): where the object sits, a share of the string from the
+  hammer's end (the hammer is at about 12 %). Alone it does nothing. The page snaps it to 1/2,
+  1/3 … 1/16, where a mute leaves a harmonic, and fades the bars of keys with nothing on them.
+- **Mute** (0-1): a rubber or felt wedge's damping. Touch Point's rule (`touchShare`) at a fixed
+  width, `kMuteWidth` 3 % of the string, and `kMuteMaxDb` · Mute² dB/s at a whole share: partial n
+  takes ½(1 − cos(2πny)·sinc(nπw)) of it, so those with a node under the wedge ring on (at 1/2, the
+  even ones: D4's 2nd 6 dB down at 0.5-2 s, its 1st, 3rd and 5th 53-60 dB). At 13 % it thuds with
+  its pitch: D4 1-6 dB quieter in its first 0.1 s, 15-33 dB at 0.5-1 s. Alone it moves no partial.
+- **Bolt** (0-2): a bolt or screw clamped to the strings, a point mass μ = `kBoltMaxMu` · Bolt²
+  times the string's own (3 at 100 %, 12 at 200 %). The string's modes are then the roots of
   sin k − μk·sin(kx)·sin(k(1−x)) = 0 (the force balance at the mass), which interlace with the bare
   string's, the n-th in ((n−1)π, nπ], so each is found by bisection between the two (`boltRatio`;
   about 9,000 sines in double precision for a strike's 96 partials, nothing measurable on a fast passage). Each partial keeps
@@ -1223,23 +1226,98 @@ stays on the string till the next strike) and by the key's free string.
   string in two at x, whose two series the partials approach, and the note turns inharmonic and
   lower, the gong (D4 at 100 %, 13 %: its fundamental 296 → 155 Hz, 152 predicted; at Depth 50 %,
   247 Hz, 246.5 predicted). A partial with a node at x is left where it is. Its contact adds
-  `kBoltFrictionDb` · Bolt dB/s, by the same share with no width.
-- The amounts scale with Depth (Mute and Bolt × Depth, then squared); Point doesn't. The free
-  strings are solved again when a map is drawn, and when Depth alone has moved a preparation's
-  amounts by more than 1 % (a modulated Depth would otherwise solve every prepared string each
-  block). The strike's own sound and the body's ring aren't prepared: what an object does to the
-  hammer's contact, and a rattle or buzz from a loose one, are left (a buzz is nonlinear).
+  `kBoltFrictionDb` · Bolt dB/s, by the same share with no width. The range reaches 200 % because
+  the same bolt weighs more against a shorter, thinner string: Werner's fits are about the string's
+  own mass from C4 to C5 (M ≈ 1 at a ≈ 0.22-0.25) and 5-11 times it from C#6 up (M 4.5-11 at
+  0.2-0.37), the strings' mass falling about tenfold over that span.
+- **Wedge** (0-1): a stiff object pressed between the strings (rubber, wood, a coin): a point
+  spring κ = `kWedgeMaxK` · Wedge² times the string's own stiffness T/L (1000 at 100 %; Werner's
+  wedge fits are 20-700, most 30-130). With a mass as well (both maps), the modes are the k with
+  cot(kx) + cot(k(1−x)) = μk − κ/k (instrument-research's `piano_contact.py`, in the same units).
+  The left side falls from +∞ to −∞ between its poles, the two pieces' own modes mπ/x and
+  mπ/(1−x); the right side rises, so exactly one root lies between two neighbouring poles and one
+  below the first, and a pole both series share is a mode with a node at x, left alone
+  (`contactRatios`: 48 bisections a root, 0.01-0.05 cents from a brute-force search over 40
+  partials, 0.0002 cents from `boltRatio` with no spring, which stays in use then, so a bolt alone
+  is bit-identical to before). A spring raises every partial towards the two pieces' series: a
+  stiff wedge near the hammer rings high and thin. It adds no damping: Mute at the same Point does
+  that (a rubber wedge is both).
+- **Free** (0-1): the share of the key's strings the object leaves alone. Cage's objects go between
+  two strings of three (one of two in the bass), so the third rings at the key's own pitch: in
+  Werner's treble 11 of 17 notes from C6 keep their pitch, with the bolt's low components
+  (0.22-0.4 × f0) under it. Each component a strike adds goes in twice (`add`), (1 − Free) of it
+  prepared and Free of it as is (`freeStr`: no frequency share, damping or contact gain), in step
+  at the strike. It does nothing without an object, and the free string in the sympathetic bank
+  stays as prepared as before (one string a key there).
+- **The modes' new shapes** (`contactGains`): with a bolt or wedge, mode n is A·sin(ks) before the
+  object and B·sin(k(1−s)) after it (A = sin(k(1−x)), B = sin(kx)), with a modal mass of
+  ∫φ² + μ·φ(x)². Scaled to the bare string's, the hammer excites it by φ at the strike point
+  (averaged over the hammer's width, about 2 cm on a string of 0.62 m × 1.89^((60 − key)/12), at
+  most 1.7 m) and the bridge hears its slope there, B·k, over k; the bare mode gives sin(nπ·xh)
+  and 1, and each partial's measured amplitude takes the ratio (both kept above a floor of 0.1,
+  the low bass's measured notch depth, so a bare notch isn't undone into a resonance). A mode the
+  object splits off onto the hammer's piece is struck hard and barely heard; one past the object
+  the other way round. The note's energy over its first half second is then kept at the bare
+  string's, as Strike Point does (`prepComp`, the same sum as `pointComp`; within ±12 dB): Werner's
+  takes don't say how loud each note was. With it, Werner's notes rendered with the research's
+  preset (below) take their recorded class in 35 of 43 (32 without; `-DNO_PREP_GAINS` builds
+  without), e.g. C4's bolt now sounds its lowest mode, 0.649 f0 (0.656 recorded), where before its
+  strongest was 1.39 f0. Single notes stay within 3 dB of the bare note's first half second,
+  except a 200 % bolt (5-9 dB under: its friction, 80 dB/s, isn't compensated). A mute alone
+  changes no shape and takes none of this (bit-identical to before).
+- The amounts scale with Depth (Mute, Bolt and Wedge × Depth, then squared; Free × Depth); Point
+  doesn't. The free strings are solved again when a map is drawn, and when Depth alone has moved
+  a preparation's amounts by more than 1 % (a modulated Depth would otherwise solve every prepared
+  string each block). The strike's own sound and the body's ring aren't prepared: what an object
+  does to the hammer's contact, and a rattle or buzz from a loose one, are left (a buzz is
+  nonlinear; Werner's takes show little: their buzz measure is low on most notes).
 - **Prepare** (on the page) puts an object on some keys from C2 to C7: each key with probability
-  Amount / 2, a bolt (55 %, 0.25-0.9) or a mute (0.4-1), at a point of its own (in 3 of 10, a
-  whole division from 1/2 to 1/9, else 5-30 %, log-even). It clears the keys it passes over, and
-  leaves the other maps alone (Age Piano leaves these). Presets: *Prepared Sonata* (Prepare at 80 %
-  from a fixed seed: 11 bolts, 12 mutes), *Rubber Piano* (every key muted at 10-14 %, Mute 50-60 %),
-  *Bolted Gongs* (a bolt on every key from C2 to C6, 60-90 %, at 6-26 %).
+  Amount / 2, at a point of its own (in 3 of 10, a whole division from 1/2 to 1/9, else 5-30 %,
+  log-even): a bolt in half of them, its mass as Werner's (0.4 × the string's at C3 rising to 11
+  at F#6, ×2^±1), with one string of three left free on 7 in 10 from C5 up; a wedge in a quarter
+  (20-200 × T/L, log-even), with a mute (0.2-0.8) on 6 in 10; a mute alone (0.4-1) in the rest.
+  It clears the keys it passes over and leaves the other maps alone (Age Piano leaves these).
+- Presets: *Measured Preparation* (below), *Prepared Sonata* (the old Prepare at 80 % from a fixed
+  seed: 11 bolts, 12 mutes), *Rubber Piano* (every key muted at 10-14 %, Mute 50-60 %), *Bolted
+  Gongs* (a bolt on every key from C2 to C6, 60-90 %, at 6-26 %). The contact gains changed the
+  two with bolts: *Bolted Gongs* 15 % from before by the distance (level +0.3 dB), *Prepared
+  Sonata*'s test 2 %.
+
+**Measured Preparation** (`tools/make_werner_preset.py`, from the research's tables; rebuild it
+after anything that changes how a preparation sounds) prepares the 43 keys Werner recorded, from D1
+to F7, and leaves the rest bare: the research's better fit where it fitted one (27 notes: a bolt,
+Bolt √(M/3), or a wedge, Wedge √(k/1000), at its Point); elsewhere a bolt at a quarter of the
+string whose mass puts the fundamental at the recording's lowest strong component (cot(ka) +
+cot(k(1 − a)) = Mk at k = π × ratio), or nothing where the note kept its pitch; Free where the
+recording keeps the key's own fundamental within 20 dB of its strongest component and the object
+moves it away (1/3 on three-string keys, 1/2 on two, times the fundamental's level against the
+strongest: a judgment); and its decay: each note's t20 against the same key unprepared set to the
+recording's (against the Iowa Steinway's), by Mute at the same Point (shorter) or the Sustain map
+(longer), solved by rendering. Notes below C5 die in about 0.3 × their unprepared time on
+Werner's grand, the treble's prepared notes ring 1.5-5 × longer than the reference's (a lone free
+string has no partner to share its energy with, and the reference is another piano): Sustain up to
+400 % covers most of it.
+
+Against the recordings (`tools/measure/prepared.py`, velocity 80): class as recorded (pitch kept,
+partial series, detuned or inharmonic) 35 of 43; the lowest strong component within 2 % of the
+recording's on 23; t20 against the unprepared key within a factor of 2 on 38 (median factor 1.04),
+by register 0.29 / 0.48 / 1.59 / 2.02 (recorded 0.29 / 0.32 / 1.71 / 2.19 for A0-B3 / C4-B4 /
+C5-B5 / C6-C8). Misses: C#4 (a bolt at 2 %, which a mute there can't damp), E5 and C#7 (too
+short and too long a decay for the maps' reach). The research's fits rendered one object a key
+(`--fits`) come within 62 cents RMS of the recordings' components (median; 37 for the fits'
+own model, whose hammer and stiffness are the Iowa Steinway's): the solver matches theirs, but the
+measured piano's spectrum above the 6th partial is 30-60 dB under its fundamental at velocity 80,
+so components the research's 1 ms pulse sounds are faint here. The pedal: the late level (1-2 s)
+with the pedal against without is +2.4 dB median (+6.7 recorded): the sympathetic strings don't
+carry a prepared note's sound as far as Werner's did, as for a bare one (The sympathetic strings).
 
 How audible (`tools/measure/keymaps.py`, at Point 13 %, C3, D4, C5, C6): Mute 50 % 30-60 %,
-100 % 41-74 % (5-14 dB quieter in the first second); Bolt 30 % 22-33 %, 60 % 36-63 %, 100 % 43-80 %
-(level within 2.3 dB: the bolt moves the partials, not the level); a mute at 1/2 29-59 %. The
-presets against Init: *Prepared Sonata* 36 %, *Rubber Piano* 41 %, *Bolted Gongs* 30 %.
+100 % 41-74 % (5-14 dB quieter in the first second); Bolt 30 % 35-39 %, 60 % 58-72 %, 100 %
+57-85 %, 200 % 53-80 % (level within 2 dB to 100 %, 4-7 dB under at 200 %); Wedge 20 % 29-45 %,
+50-100 % 36-45 % (level within 2 dB); Bolt 100 % with Free 33 % 19-32 % (the free string keeps the
+note's pitch); a mute at 1/2 29-59 %. The presets against Init: *Prepared Sonata* 36 %, *Rubber
+Piano* 41 %, *Bolted Gongs* 45 %, *Measured Preparation* 13 % (a scale and a chord that meet few
+of its keys).
 
 ### The soft pedal
 

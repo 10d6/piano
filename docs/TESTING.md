@@ -157,6 +157,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `half-pedal.json` | a chord let go under a half pedal (CC64 at 64) fades more slowly than with the pedal up (above −52 dB 0.1 s after), and the body's ring and free strings follow (under −70 dB by 1.3 s) |
 | `echo-restrike.json` | Restrike 100 % with an echo 24 dB down on a ringing C3: the ringing note keeps its level through the echo (above −40 dB just after it; the kit's level for the echo once took it down 14 dB) |
 | `zone-quiet.json` | a multi with one zone at −40 dB: the chord 40 dB under its usual level held, just after release and 0.3 s on (the body's ring and the release noise take a note's level) |
+| `prepared-measured.json` | *Measured Preparation* (bolts to 190 %, wedges, free strings, Sustain maps): a run over 22 of its keys from D2 to D#7, then five held under the pedal: sounds within 20 ms, limiter under 1 dB |
 | `sostenuto.json` | a key caught by the sostenuto (CC 66) rings on through a staccato chord after its key comes up (above −55 dB at 2.5 s), and stops once it lifts (under −75 dB at 3.6 s) |
 | `pedal-noise.json` | the pedal's thump and the strings' ring when it goes down; silence after it comes up |
 | `demo.json` | a musical passage: sounds, limiter under 3 dB |
@@ -217,6 +218,7 @@ each. Run it after any change to the sound.
 | `dampers.py`: after key-up against `harm*` at the sfz's mix, from where the residual starts | median by register −3.1…+2.1 dB at 0.1-0.6 s on (was 10-58 dB under it by +0.3 s, then gone) | within ~3 dB |
 | `unacorda.py` (needs a `-DUNA_FELT=0.f` build and piano-model's render): the soft pedal's unison part against piano-model | three strings within 1.1 dB at every window to 7.5 s, two strings within 1.8 dB but 3-5 s (−2.6 dB, where piano-model beats) | within ~2 dB |
 | `restrike_felt.py` (piano-model only): the share of a ringing string kept by a new strike | medians −1.2…+0.3 dB on partials 1-6; the felt's take 0.0-0.6 dB (`kRestrikeFeltDb` 0.6) | — |
+| `prepared.py` (needs instrument-research beside this repo): *Measured Preparation* against Werner's 43 prepared notes, through the research's own analysis | class as recorded 35 of 43 (32 without the contact gains); lowest strong component within 2 % on 23; t20 against unprepared within ×2 on 38 (median ×1.04; by register 0.29 / 0.48 / 1.59 / 2.02 against 0.29 / 0.32 / 1.71 / 2.19); the pedal's late level +2.4 dB (+6.7 recorded). `--fits`: the research's fits, one object a key, 62 cents RMS median (37 for its own model) | class and t20 as recorded on most notes; the pedal short, as for a bare note |
 
 Also:
 
@@ -384,6 +386,7 @@ above 2 kHz per key; MODEL.md has the numbers) and by listening (a page of rende
 | the kit's arpeggiator / sequencer | + renders with it Off against the previous build, byte for byte; `stress.py` with Arp and with Sequencer on (pass extra params into the scenario; with Sequencer, Top Dampers All keys, or lanes above E6 ring on as they should) |
 | the Space reverb | + renders at Reverb 0 against the previous build, byte for byte; `tools/space.py` (re-trim `trimDb` if a level moved); `bench-web.cjs`; switch spaces and move Size while a tail rings, and listen for clicks |
 | modulation (destinations, LFOs, Shapes) | + renders with no routes against the previous build, byte for byte (a scenario that routes a Drift or S&H LFO changes when the LFO or shape count does: see MODEL.md); the `mod-*` scenarios, and a look at what moves (the tremolo's ripple and the pump's rate, the wow's pitch track, the phrase's swell); `stress.py` with a route moving the strings; browser vs native on `mod-shape.json` |
+| the preparations (Bolt, Wedge, Free, their gains) | + renders with no Prepared maps against the previous build, byte for byte (and a Mute alone); `tools/make_werner_preset.py` then `tools/measure/prepared.py` (and `--fits`), `keymaps.py`; `stress.py` with *Measured Preparation*'s maps |
 | the page (UI) | + `browser-test.cjs`, `panel.cjs`, and screenshots of both tabs (the browser test shows only the first: click **Synthesis** and open a few panels with Playwright) |
 
 ## Known gaps in the numbers
