@@ -38,6 +38,7 @@
 #include "PianoData.h"
 #include "PianoStrike.h"
 #include "Reverb.h"
+#include "Simd.h"
 
 #ifndef BY_FREQUENCY
 #define BY_FREQUENCY 0.f   // an experiment, off: inconclusive on held-out keys, which are at their limit anyway (docs/TESTING.md, neighbour.py)
@@ -45,10 +46,21 @@
 
 using namespace sk;
 namespace pd = piano_data;
+using piano_simd::F4;
+using piano_simd::load;
+using piano_simd::store;
+using piano_simd::splat;
+using piano_simd::half4;
+using piano_simd::half8;
+using piano_simd::finish4;
+using piano_simd::finish1;
+using piano_simd::lane0;
+using piano_simd::lane1;
 
 namespace {
 constexpr int kMaxPartials = 96;
-constexpr int kLanes = 8;
+constexpr int kLanes = 8;   // PianoVoice::render takes them as two groups of four (Simd.h)
+static_assert(kLanes == 8, "PianoVoice::render works in two groups of four");
 constexpr int kCapacity = 2048;           // components per voice: room for fast restrikes of the lowest keys
 constexpr float kVoiceEndDb = -84.f;      // a voice whose total level falls below this (dBFS) has finished: about 75 dB under a loud note
 constexpr float kRingEndDb = -96.f;       // the same once its damper has landed: the residual ring is 20-35 dB under the note
@@ -373,6 +385,25 @@ inline void atFrequency(int k, int note, float rat, int l0, float lf, float& lvL
   lvL = level(a, 0);
   lvR = level(a, 1);
   logDec = std::log(charDecay(a));
+}
+
+// Adds a partial bank's output to a block: `step` advances its components one sample and returns
+// that sample's half-done sums (Simd.h, half8/half4). Four samples at a time are finished and added
+// together (each output sample still gets one addition, of the same sum, as one at a time did).
+template <class Step>
+inline void addTo(Buffer& out, int frames, Step&& step) {
+  int i = 0;
+  for (; i + 4 <= frames; i += 4) {
+    F4 h0 = step(), h1 = step(), h2 = step(), h3 = step(), l, r;
+    finish4(h0, h1, h2, h3, l, r);
+    store(out.left + i, load(out.left + i) + l);
+    store(out.right + i, load(out.right + i) + r);
+  }
+  for (; i < frames; ++i) {
+    F4 s = finish1(step());
+    out.left[i] += lane0(s);
+    out.right[i] += lane1(s);
+  }
 }
 
 struct Piano;
@@ -894,6 +925,9 @@ struct Piano : Synth {
   float bodyDec[128][pd::kNoiseBands] = {};     // dB/s
   float bodyRise[128] = {};                     // × (1 − bodyRise)², bodyRise falling from 1
   float bodyDamp[128] = {};                     // the key's damper is down: its rate (dB/s), else 0
+  // renderBody's power decay per block, kept while bodyDec and the block's length stay as they were
+  float bodyMul[128][pd::kNoiseBands] = {}, bodyMulDec[128][pd::kNoiseBands] = {};
+  int bodyMulN[128] = {};
   bool bodyOn[128] = {};
   float bodyState[2][pd::kNoiseBands][2 * pd::kNoiseStages + 4] = {};
   dsp::Rng bandRng[2][pd::kNoiseBands];
@@ -987,7 +1021,7 @@ struct Piano : Synth {
   // picks up the partials near its own: an octave below sets the upper string's fundamental going,
   // a fifth sets the twelfth's, and so on. Lifting the dampers with the pedal sets the free strings
   // ringing too (pedalRing). Damped strings fade at the damper's rate.
-  static constexpr int kBankLanes = 4;
+  static constexpr int kBankLanes = 4;   // one group of four (Simd.h, renderBank)
   static constexpr int kBankCap = 88 * kBankMaxPartial;
   // The bank runs at half the sample rate (its partials are all below 4 kHz): the input is averaged
   // over pairs of samples and the output interpolated back, two samples late.
@@ -1221,32 +1255,74 @@ struct Piano : Synth {
       if (!keyPoles[key]) bankPoles(key, stretchPct, sus, dampScale, stiff, gamma);
       float c = driven ? drive : 0.f;
       float energy = 0;
-      for (int ch = keyFirst[key]; ch < keyFirst[key] + keyLen[key]; ch += kBankLanes) {
-        constexpr int L = kBankLanes;
-        float r[L], m[L], a[L], b[L], gl[L], gr[L], gi[L], cin[L];
-        for (int k = 0; k < L; ++k) {
-          r[k] = bRe[ch + k]; m[k] = bIm[ch + k]; a[k] = bPr[ch + k]; b[k] = bPi[ch + k];
-          gl[k] = bWl[ch + k]; gr[k] = bWr[ch + k]; gi[k] = bWi[ch + k]; cin[k] = bIn[ch + k] * c;
+      const int end = keyFirst[key] + keyLen[key];
+      int ch = keyFirst[key];
+      // two groups of four at once where there are (their steps don't wait on each other); each
+      // group's sum still goes into the output on its own, first then second, as one at a time did
+      for (; ch + 2 * kBankLanes <= end; ch += 2 * kBankLanes) {
+        const int c2 = ch + kBankLanes;
+        F4 r = load(bRe + ch), m = load(bIm + ch), r2 = load(bRe + c2), m2 = load(bIm + c2);
+        const F4 a = load(bPr + ch), b = load(bPi + ch), a2 = load(bPr + c2), b2 = load(bPi + c2);
+        const F4 gl = load(bWl + ch), gr = load(bWr + ch), gi = load(bWi + ch), cin = load(bIn + ch) * splat(c);
+        const F4 gl2 = load(bWl + c2), gr2 = load(bWr + c2), gi2 = load(bWi + c2), cin2 = load(bIn + c2) * splat(c);
+        int i = 0;
+        F4 h[4], h2[4];
+        auto step = [&](int j) {
+          const F4 x = splat(dIn[i + j]);
+          F4 nr = r * a - m * b + cin * x, nr2 = r2 * a2 - m2 * b2 + cin2 * x;
+          F4 ni = r * b + m * a, ni2 = r2 * b2 + m2 * a2;
+          r = nr; m = ni; r2 = nr2; m2 = ni2;
+          h[j] = half4(nr * gl, nr * gr + ni * gi);
+          h2[j] = half4(nr2 * gl2, nr2 * gr2 + ni2 * gi2);
+        };
+        for (; i + 4 <= steps; i += 4) {
+          step(0); step(1); step(2); step(3);
+          F4 lA, rA, lB, rB;
+          finish4(h[0], h[1], h[2], h[3], lA, rA);
+          finish4(h2[0], h2[1], h2[2], h2[3], lB, rB);
+          store(dOutL + i, (load(dOutL + i) + lA) + lB);
+          store(dOutR + i, (load(dOutR + i) + rA) + rB);
         }
-        for (int i = 0; i < steps; ++i) {
-          float x = dIn[i];
-          float ol[L], orr[L];
-          for (int k = 0; k < L; ++k) {
-            float nr = r[k] * a[k] - m[k] * b[k] + cin[k] * x;
-            float ni = r[k] * b[k] + m[k] * a[k];
-            r[k] = nr;
-            m[k] = ni;
-            ol[k] = nr * gl[k];
-            orr[k] = nr * gr[k] + ni * gi[k];
-          }
-          dOutL[i] += (ol[0] + ol[1]) + (ol[2] + ol[3]);
-          dOutR[i] += (orr[0] + orr[1]) + (orr[2] + orr[3]);
+        for (; i < steps; ++i) {
+          step(0);
+          F4 s = finish1(h[0]), s2 = finish1(h2[0]);
+          dOutL[i] = (dOutL[i] + lane0(s)) + lane0(s2);
+          dOutR[i] = (dOutR[i] + lane1(s)) + lane1(s2);
         }
-        for (int k = 0; k < L; ++k) {
-          bRe[ch + k] = r[k];
-          bIm[ch + k] = m[k];
-          energy += r[k] * r[k] + m[k] * m[k];
+        store(bRe + ch, r); store(bIm + ch, m); store(bRe + c2, r2); store(bIm + c2, m2);
+        for (int k = 0; k < 2 * kBankLanes; ++k) energy += bRe[ch + k] * bRe[ch + k] + bIm[ch + k] * bIm[ch + k];
+      }
+      for (; ch < end; ch += kBankLanes) {
+        // four lanes at once (Simd.h): the same operations, in the same order, as one lane at a time
+        F4 r = load(bRe + ch), m = load(bIm + ch);
+        const F4 a = load(bPr + ch), b = load(bPi + ch);
+        const F4 gl = load(bWl + ch), gr = load(bWr + ch), gi = load(bWi + ch), cin = load(bIn + ch) * splat(c);
+        int i = 0;
+        auto step = [&] {
+          const F4 x = splat(dIn[i]);
+          F4 nr = r * a - m * b + cin * x;
+          F4 ni = r * b + m * a;
+          r = nr;
+          m = ni;
+          ++i;
+          return half4(nr * gl, nr * gr + ni * gi);
+        };
+        for (; i + 4 <= steps;) {
+          const int at = i;
+          F4 h0 = step(), h1 = step(), h2 = step(), h3 = step(), l, rr;
+          finish4(h0, h1, h2, h3, l, rr);
+          store(dOutL + at, load(dOutL + at) + l);
+          store(dOutR + at, load(dOutR + at) + rr);
         }
+        while (i < steps) {
+          const int at = i;
+          F4 s = finish1(step());
+          dOutL[at] += lane0(s);
+          dOutR[at] += lane1(s);
+        }
+        store(bRe + ch, r);
+        store(bIm + ch, m);
+        for (int k = 0; k < kBankLanes; ++k) energy += bRe[ch + k] * bRe[ch + k] + bIm[ch + k] * bIm[ch + k];
       }
       keyLive[key] = energy > 1e-10f;   // −100 dBFS
       if (!keyLive[key] && !driven)
@@ -1443,8 +1519,16 @@ struct Piano : Synth {
       float r0 = 1 - bodyRise[k], r1 = 1 - bodyRise[k] * riseMul;
       bodyRise[k] *= riseMul;
       float peak = 0;
+      if (bodyMulN[k] != n) {
+        bodyMulN[k] = n;
+        for (float& d : bodyMulDec[k]) d = std::nanf("");   // (never equal: worked out again below)
+      }
       for (int b = 0; b < pd::kNoiseBands; ++b) {
-        float m = std::pow(10.f, bodyDec[k][b] * 0.1f * static_cast<float>(n) / sr);   // power decay over the block
+        if (bodyDec[k][b] != bodyMulDec[k][b]) {   // power decay over the block (only when it changes)
+          bodyMulDec[k][b] = bodyDec[k][b];
+          bodyMul[k][b] = std::pow(10.f, bodyDec[k][b] * 0.1f * static_cast<float>(n) / sr);
+        }
+        float m = bodyMul[k][b];
         for (int c = 0; c < 2; ++c) {
           float& pw = bodyPow[k][c][b];
           p0[c][b] += pw * r0 * r0;
@@ -1473,24 +1557,104 @@ struct Piano : Synth {
     }
     // Each band and side draws its own noise every sample, sounding or not, so the noise doesn't
     // depend on where blocks start (the host's block size).
+    float a0[pd::kNoiseBands][2], a1[pd::kNoiseBands][2];
+    bool live[pd::kNoiseBands];
+    bool anyLive = false;
     for (int b = 0; b < pd::kNoiseBands; ++b) {
       const Band& bd = bands[b];
-      float a0[2], a1[2];
       for (int c = 0; c < 2; ++c) {
-        a0[c] = any ? std::sqrt(p0[c][b]) * bd.norm : 0.f;
-        a1[c] = any ? std::sqrt(p1[c][b]) * bd.norm : 0.f;
+        a0[b][c] = any ? std::sqrt(p0[c][b]) * bd.norm : 0.f;
+        a1[b][c] = any ? std::sqrt(p1[c][b]) * bd.norm : 0.f;
       }
-      if (bd.norm == 0 || a0[0] + a0[1] + a1[0] + a1[1] < 1e-9f) {
+      live[b] = !(bd.norm == 0 || a0[b][0] + a0[b][1] + a1[b][0] + a1[b][1] < 1e-9f);
+      anyLive = anyLive || live[b];
+    }
+    if (!anyLive || n > kControlBlock) {   // (processGlobal's blocks are never longer than a control block)
+      for (int b = 0; b < pd::kNoiseBands; ++b) {
+        if (!live[b]) {
+          for (int i = 0; i < n; ++i) {
+            bandRng[0][b].bipolar();
+            bandRng[1][b].bipolar();
+          }
+          continue;
+        }
         for (int i = 0; i < n; ++i) {
-          bandRng[0][b].bipolar();
-          bandRng[1][b].bipolar();
+          float u = static_cast<float>(i + 1) / static_cast<float>(n);
+          io.left[i] += bandStep(bands[b], bandRng[0][b].bipolar(), bodyState[0][b]) * (a0[b][0] + (a1[b][0] - a0[b][0]) * u);
+          io.right[i] += bandStep(bands[b], bandRng[1][b].bipolar(), bodyState[1][b]) * (a0[b][1] + (a1[b][1] - a0[b][1]) * u);
+        }
+      }
+      return;
+    }
+    // Four filters at a time (Simd.h): two bands, left and right, in the lanes {b L, b R, b+1 L, b+1 R},
+    // each doing what bandStep does, in the same order. A band that isn't sounding still draws its
+    // noise but keeps its filters as they were. The bands' outputs are then added to the block one band
+    // after another, as before.
+    static_assert(pd::kNoiseBands % 2 == 0 && pd::kNoiseStages == 2, "renderBody takes the bands in pairs");
+    alignas(16) float outL[pd::kNoiseBands][kControlBlock], outR[pd::kNoiseBands][kControlBlock];
+    const float fn = static_cast<float>(n);
+    for (int b = 0; b < pd::kNoiseBands; b += 2) {
+      const Band &p = bands[b], &q = bands[b + 1];
+      if (!live[b] && !live[b + 1]) {
+        for (int i = 0; i < n; ++i) {
+          bandRng[0][b].bipolar(); bandRng[1][b].bipolar();
+          bandRng[0][b + 1].bipolar(); bandRng[1][b + 1].bipolar();
         }
         continue;
       }
+      auto pair = [](float x, float y) { return piano_simd::set4(x, x, y, y); };
+      const F4 b0 = pair(p.b0, q.b0), na1 = pair(-p.a1, -q.a1), nb0 = pair(-p.b0, -q.b0), a2 = pair(p.a2, q.a2);
+      F4 lp[2][5];
+      for (int k = 0; k < 2; ++k)
+        for (int j = 0; j < 5; ++j) lp[k][j] = pair(p.lp[k][j], q.lp[k][j]);
+      const bool lpP = p.hasLp, lpQ = q.hasLp, lpAny = lpP || lpQ;
+      const F4 lpMask = piano_simd::laneMask(lpP, lpP, lpQ, lpQ);
+      float* st[4] = {bodyState[0][b], bodyState[1][b], bodyState[0][b + 1], bodyState[1][b + 1]};
+      auto lanes = [&](int j) { return piano_simd::set4(st[0][j], st[1][j], st[2][j], st[3][j]); };
+      F4 s[8];
+      for (int j = 0; j < 8; ++j) s[j] = lanes(j);
+      const F4 e0 = piano_simd::set4(a0[b][0], a0[b][1], a0[b + 1][0], a0[b + 1][1]);
+      const F4 e1 = piano_simd::set4(a1[b][0], a1[b][1], a1[b + 1][0], a1[b + 1][1]);
+      const F4 de = e1 - e0;
       for (int i = 0; i < n; ++i) {
-        float u = static_cast<float>(i + 1) / static_cast<float>(n);
-        io.left[i] += bandStep(bd, bandRng[0][b].bipolar(), bodyState[0][b]) * (a0[0] + (a1[0] - a0[0]) * u);
-        io.right[i] += bandStep(bd, bandRng[1][b].bipolar(), bodyState[1][b]) * (a0[1] + (a1[1] - a0[1]) * u);
+        F4 x = piano_simd::set4(bandRng[0][b].bipolar(), bandRng[1][b].bipolar(), bandRng[0][b + 1].bipolar(),
+                                bandRng[1][b + 1].bipolar());
+        for (int k = 0; k < 2; ++k) {   // the band-pass stages (transposed direct form II; b1 = 0, b2 = −b0)
+          F4 y = b0 * x + s[2 * k];
+          s[2 * k] = na1 * y + s[2 * k + 1];
+          s[2 * k + 1] = nb0 * x - a2 * y;
+          x = y;
+        }
+        if (lpAny) {
+          F4 xin = x;
+          for (int k = 0; k < 2; ++k) {   // the low-pass above it
+            const F4* c = lp[k];
+            F4 y = c[0] * x + s[4 + 2 * k];
+            s[4 + 2 * k] = c[1] * x - c[3] * y + s[4 + 2 * k + 1];
+            s[4 + 2 * k + 1] = c[2] * x - c[4] * y;
+            x = y;
+          }
+          if (!(lpP && lpQ)) x = piano_simd::blend(lpMask, x, xin);
+        }
+        const float u = static_cast<float>(i + 1) / fn;
+        alignas(16) float o[4];
+        store(o, x * (e0 + de * splat(u)));
+        outL[b][i] = o[0]; outR[b][i] = o[1]; outL[b + 1][i] = o[2]; outR[b + 1][i] = o[3];
+      }
+      // the filters' new state, for the bands that sound (the others' stay as they were)
+      alignas(16) float sv[8][4];
+      for (int j = 0; j < 8; ++j) store(sv[j], s[j]);
+      for (int l = 0; l < 4; ++l) {
+        if (!live[b + l / 2]) continue;
+        const bool hasLp = l < 2 ? lpP : lpQ;
+        for (int j = 0; j < (hasLp ? 8 : 4); ++j) st[l][j] = sv[j][l];
+      }
+    }
+    for (int b = 0; b < pd::kNoiseBands; ++b) {
+      if (!live[b]) continue;
+      for (int i = 0; i < n; ++i) {
+        io.left[i] += outL[b][i];
+        io.right[i] += outR[b][i];
       }
     }
   }
@@ -2762,56 +2926,45 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     gainsLive = arpPattern > 0 || listening;   // off: this block ramps every gain back to 1, then the plain path
     const float inv = 1.f / static_cast<float>(std::max(frames, 1));
     for (int c = 0; c < padded; c += kLanes) {
-      float r[kLanes], m[kLanes], a[kLanes], b[kLanes], gl[kLanes], gr[kLanes], gi[kLanes], g[kLanes], dg[kLanes];
+      alignas(16) float g0[kLanes], dg0[kLanes];
       for (int k = 0; k < kLanes; ++k) {
-        r[k] = re[c + k]; m[k] = im[c + k]; a[k] = pr[c + k]; b[k] = pi[c + k];
-        gl[k] = wl[c + k]; gr[k] = wrr[c + k]; gi[k] = wri[c + k];
         float to = c + k < count ? pnGain[pnum[c + k]] : 1.f;
-        g[k] = gPrev[c + k];
-        dg[k] = (to - g[k]) * inv;
+        g0[k] = gPrev[c + k];
+        dg0[k] = (to - g0[k]) * inv;
         gPrev[c + k] = to;
       }
-      for (int i = 0; i < frames; ++i) {
-        float ol[kLanes], orr[kLanes];
-        for (int k = 0; k < kLanes; ++k) {
-          float nr = r[k] * a[k] - m[k] * b[k];
-          float ni = r[k] * b[k] + m[k] * a[k];
-          r[k] = nr;
-          m[k] = ni;
-          g[k] += dg[k];
-          ol[k] = nr * gl[k] * g[k];
-          orr[k] = (nr * gr[k] + ni * gi[k]) * g[k];
-        }
-        float sl = ((ol[0] + ol[1]) + (ol[2] + ol[3])) + ((ol[4] + ol[5]) + (ol[6] + ol[7]));
-        float sr2 = ((orr[0] + orr[1]) + (orr[2] + orr[3])) + ((orr[4] + orr[5]) + (orr[6] + orr[7]));
-        out.left[i] += sl;
-        out.right[i] += sr2;
-      }
-      for (int k = 0; k < kLanes; ++k) { re[c + k] = r[k]; im[c + k] = m[k]; }
+      // two groups of four lanes (Simd.h): the same operations, in the same order, as one lane at a time
+      F4 r0 = load(re + c), r1 = load(re + c + 4), m0 = load(im + c), m1 = load(im + c + 4);
+      const F4 a0 = load(pr + c), a1 = load(pr + c + 4), b0 = load(pi + c), b1 = load(pi + c + 4);
+      const F4 gl0 = load(wl + c), gl1 = load(wl + c + 4), gr0 = load(wrr + c), gr1 = load(wrr + c + 4);
+      const F4 gi0 = load(wri + c), gi1 = load(wri + c + 4);
+      F4 g_0 = load(g0), g_1 = load(g0 + 4);
+      const F4 dg_0 = load(dg0), dg_1 = load(dg0 + 4);
+      auto step = [&] {
+        F4 nr0 = r0 * a0 - m0 * b0, nr1 = r1 * a1 - m1 * b1;
+        F4 ni0 = r0 * b0 + m0 * a0, ni1 = r1 * b1 + m1 * a1;
+        r0 = nr0; r1 = nr1; m0 = ni0; m1 = ni1;
+        g_0 = g_0 + dg_0; g_1 = g_1 + dg_1;
+        return half8(nr0 * gl0 * g_0, nr1 * gl1 * g_1, (nr0 * gr0 + ni0 * gi0) * g_0, (nr1 * gr1 + ni1 * gi1) * g_1);
+      };
+      addTo(out, frames, step);
+      store(re + c, r0); store(re + c + 4, r1); store(im + c, m0); store(im + c + 4, m1);
     }
   } else
   for (int c = 0; c < padded; c += kLanes) {
-    float r[kLanes], m[kLanes], a[kLanes], b[kLanes], gl[kLanes], gr[kLanes], gi[kLanes];
-    for (int k = 0; k < kLanes; ++k) {
-      r[k] = re[c + k]; m[k] = im[c + k]; a[k] = pr[c + k]; b[k] = pi[c + k];
-      gl[k] = wl[c + k]; gr[k] = wrr[c + k]; gi[k] = wri[c + k];
-    }
-    for (int i = 0; i < frames; ++i) {
-      float ol[kLanes], orr[kLanes];
-      for (int k = 0; k < kLanes; ++k) {
-        float nr = r[k] * a[k] - m[k] * b[k];
-        float ni = r[k] * b[k] + m[k] * a[k];
-        r[k] = nr;
-        m[k] = ni;
-        ol[k] = nr * gl[k];
-        orr[k] = nr * gr[k] + ni * gi[k];
-      }
-      float sl = ((ol[0] + ol[1]) + (ol[2] + ol[3])) + ((ol[4] + ol[5]) + (ol[6] + ol[7]));
-      float sr2 = ((orr[0] + orr[1]) + (orr[2] + orr[3])) + ((orr[4] + orr[5]) + (orr[6] + orr[7]));
-      out.left[i] += sl;
-      out.right[i] += sr2;
-    }
-    for (int k = 0; k < kLanes; ++k) { re[c + k] = r[k]; im[c + k] = m[k]; }
+    // two groups of four lanes (Simd.h): the same operations, in the same order, as one lane at a time
+    F4 r0 = load(re + c), r1 = load(re + c + 4), m0 = load(im + c), m1 = load(im + c + 4);
+    const F4 a0 = load(pr + c), a1 = load(pr + c + 4), b0 = load(pi + c), b1 = load(pi + c + 4);
+    const F4 gl0 = load(wl + c), gl1 = load(wl + c + 4), gr0 = load(wrr + c), gr1 = load(wrr + c + 4);
+    const F4 gi0 = load(wri + c), gi1 = load(wri + c + 4);
+    auto step = [&] {
+      F4 nr0 = r0 * a0 - m0 * b0, nr1 = r1 * a1 - m1 * b1;
+      F4 ni0 = r0 * b0 + m0 * a0, ni1 = r1 * b1 + m1 * a1;
+      r0 = nr0; r1 = nr1; m0 = ni0; m1 = ni1;
+      return half8(nr0 * gl0, nr1 * gl1, nr0 * gr0 + ni0 * gi0, nr1 * gr1 + ni1 * gi1);
+    };
+    addTo(out, frames, step);
+    store(re + c, r0); store(re + c + 4, r1); store(im + c, m0); store(im + c + 4, m1);
   }
   cull();
   synth.compsNow += count;

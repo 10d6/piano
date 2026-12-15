@@ -7,6 +7,8 @@
 
 #include <synthkit/synth.h>
 
+#include "Simd.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -100,43 +102,75 @@ class Fdn {
     }
   }
 
+  // Four lines at a time (Simd.h): every line's arithmetic is what it was one line at a time, and the
+  // outputs' sums keep their order, so the sound is bit for bit the same.
   void process(float inL, float inR, float& outL, float& outR) {
-    float y[N];
-    float mod[4];
-    for (int k = 0; k < 4; ++k) {   // rotating phasors: the four lines' modulation
-      float re = modRe[k] * modC[k] - modIm[k] * modS[k];
-      float im = modRe[k] * modS[k] + modIm[k] * modC[k];
-      modRe[k] = re;
-      modIm[k] = im;
-      mod[k] = im * modDepth;
+    using piano_simd::F4;
+    using piano_simd::load;
+    using piano_simd::store;
+    using piano_simd::splat;
+    // rotating phasors: the four lines' modulation
+    const F4 mRe = load(modRe), mIm = load(modIm), mC = load(modC), mS = load(modS);
+    const F4 re = mRe * mC - mIm * mS, im = mRe * mS + mIm * mC;
+    store(modRe, re);
+    store(modIm, im);
+    const F4 mod = im * splat(modDepth), xo = splat(xover);
+    alignas(16) float v[N];
+    alignas(16) int di[N];
+    F4 y[N / 4];
+    for (int g = 0; g < N / 4; ++g) {
+      F4 c = load(cur + 4 * g) + load(step + 4 * g);
+      store(cur + 4 * g, c);
+      F4 d = g == 0 ? c + mod : c;   // (+ 0 for the others: the delays are positive, so the same)
+      piano_simd::truncInts(d, di + 4 * g);
+      F4 fr = d - piano_simd::fromInts(di + 4 * g);
+      alignas(16) float a0[4], a1[4];
+      for (int k = 0; k < 4; ++k) {
+        int i = 4 * g + k;
+        const float* b = buf[i].data();
+        a0[k] = b[(pos - di[i]) & mask[i]];
+        a1[k] = b[(pos - di[i] - 1) & mask[i]];
+      }
+      F4 x0 = load(a0), vv = x0 + (load(a1) - x0) * fr;
+      store(v + 4 * g, vv);
+      F4 l = load(lp + 4 * g);
+      l = l + xo * (vv - l);
+      store(lp + 4 * g, l);
+      y[g] = load(gLow + 4 * g) * l + load(gHigh + 4 * g) * (vv - l);
     }
+    // two orthogonal sign patterns (Hadamard rows 1 and 2) take the outputs, decorrelated
     float ol = 0, orr = 0;
     for (int i = 0; i < N; ++i) {
-      cur[i] += step[i];
-      float d = cur[i] + (i < 4 ? mod[i] : 0.f);
-      int di = static_cast<int>(d);
-      float fr = d - static_cast<float>(di);
-      const float* b = buf[i].data();
-      float a0 = b[(pos - di) & mask[i]], a1 = b[(pos - di - 1) & mask[i]];
-      float v = a0 + (a1 - a0) * fr;
-      lp[i] += xover * (v - lp[i]);
-      y[i] = gLow[i] * lp[i] + gHigh[i] * (v - lp[i]);
-      // two orthogonal sign patterns (Hadamard rows 1 and 2) take the outputs, decorrelated
-      ol += (i & 1) ? -v : v;
-      orr += (i & 2) ? -v : v;
+      ol += (i & 1) ? -v[i] : v[i];
+      orr += (i & 2) ? -v[i] : v[i];
     }
-    // y ← H y / 4: the fast Walsh-Hadamard transform, orthogonal (lossless) at this scale
-    for (int h = 1; h < N; h <<= 1)
-      for (int i = 0; i < N; i += h << 1)
-        for (int j = i; j < i + h; ++j) {
-          float a = y[j], b = y[j + h];
-          y[j] = a + b;
-          y[j + h] = a - b;
-        }
-    for (int i = 0; i < N; ++i) {
-      float in = (i & 1) ? inR : inL;
-      if (i & 4) in = -in;
-      buf[i][static_cast<std::size_t>(pos & mask[i])] = flushDenormal(0.25f * y[i] + 0.35f * in);
+    // y ← H y / 4: the fast Walsh-Hadamard transform, orthogonal (lossless) at this scale. Within a
+    // group (h = 1, 2) a − b is a + b · (−1); across groups (h = 4, 8) plain sums and differences.
+    const F4 s1 = piano_simd::set4(1.f, -1.f, 1.f, -1.f), s2 = piano_simd::set4(1.f, 1.f, -1.f, -1.f);
+    for (F4& t : y) {
+      t = piano_simd::dupEven(t) + piano_simd::dupOdd(t) * s1;
+      t = piano_simd::dupLow(t) + piano_simd::dupHigh(t) * s2;
+    }
+    for (int g = 0; g < N / 4; g += 2) {
+      F4 a = y[g], b = y[g + 1];
+      y[g] = a + b;
+      y[g + 1] = a - b;
+    }
+    for (int g = 0; g < 2; ++g) {
+      F4 a = y[g], b = y[g + 2];
+      y[g] = a + b;
+      y[g + 2] = a - b;
+    }
+    // the input: left to even lines, right to odd, turned over on lines 4-7 and 12-15
+    const F4 in0 = piano_simd::set4(inL, inR, inL, inR), in1 = piano_simd::set4(-inL, -inR, -inL, -inR);
+    const F4 q = splat(0.25f), k35 = splat(0.35f);
+    for (int g = 0; g < N / 4; ++g) {
+      alignas(16) float w[4];
+      store(w, q * y[g] + k35 * ((g & 1) ? in1 : in0));
+      for (int k = 0; k < 4; ++k) {
+        int i = 4 * g + k;
+        buf[i][static_cast<std::size_t>(pos & mask[i])] = flushDenormal(w[k]);
+      }
     }
     ++pos;
     outL = 0.25f * ol;

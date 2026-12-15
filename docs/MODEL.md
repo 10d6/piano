@@ -159,8 +159,14 @@ ring, the mechanical noises, the sympathetic strings and the voices.
 Each key is a set of **components**. A component is a complex one-pole
 resonator `z ← z·r·e^{jω}`, with gains from its real and imaginary parts to
 the left and right outputs. The voice keeps the components in
-structure-of-arrays form in lanes of 8, so the inner loop vectorises (WASM
-SIMD in the browser). Its state starts at the measured amplitude and phase.
+structure-of-arrays form in lanes of 8, run as two groups of four with explicit
+SIMD (`src/Simd.h`: SSE2, WASM SIMD in the browser, NEON on 64-bit ARM, plain code
+elsewhere); the compilers left it scalar or spent most of its time taking lanes apart.
+Every operation is the plain one the scalar loop did, in the same order (no fused
+multiply-adds, the lanes summed as ((o0 + o1) + (o2 + o3)) + …), so renders are bit for
+bit what they were; four samples' sums are finished and added at once. The sympathetic
+bank, the body's band noise and the reverb's feedback network are written the same way.
+Its state starts at the measured amplitude and phase.
 Everything about a component comes from measurement.
 
 #### Frequencies
@@ -1793,8 +1799,11 @@ makes piano right in one (docs/MODEL.md, Voices: a note's level; Space: the shar
   top 40), *Octave Bass* (Grand everywhere, *Octave Down*, the grand an octave lower at −4 dB,
   below C4, fading in over 4 keys). All three in the Room (Hall, −4 dB). Speed, native, the demo
   passage: a single voice 8.2× realtime; *Prepared Below* 6.4×, *Felt Layer* 6.6×, *Octave Bass*
-  4.7×. The browser plays a single voice at about 1.2×, so a split is near its edge and a layer
-  past it: layers are for the plugin. (The kit's browser benchmark can't play a multi yet.)
+  4.7×. (Those were measured before the explicit SIMD of `src/Simd.h`, which made a single voice
+  about 1.9× faster natively.) The browser's Release build (what the Pages preview plays) plays a
+  single voice's demo at about 14× and the pedalled glissando at about 4.4×; an earlier figure of
+  1.2× came from a build without optimisation. Layers were judged for the plugin on that figure:
+  worth trying again in the browser. (The kit's browser benchmark can't play a multi yet.)
 - **Start-up**: eight engines are prepared whether or not they're in use, and memory grows with
   them (about 108 MB resident natively, against 20 for one piano); the reverb's spaces are shared
   between them (Space, above), so eight take 0.26 s.
