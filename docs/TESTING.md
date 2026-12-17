@@ -326,14 +326,27 @@ to render and investigate.
 `node synthkit/web/test/bench-web.cjs build-web/web/piano.html tests/glissando-pedal.json` (the kit's; it began here)
 renders a scenario offline through the page's real AudioWorklet in headless
 Chromium. The machine's speed varies, so compare with main's build on the same
-machine. Today:
+machine, and build both optimised: CMakeLists.txt makes Release the default (CI's build type,
+and the Pages preview's); without it the compilers don't optimise and the page ran 5-6× slower,
+which is where the table's earlier figures came from (0.6× worst case, 2.1× demo). Today, Release,
+best of 5:
 
 | Scenario | This build | Main, same machine |
 |---|---|---|
-| Pedalled 88-key glissando (worst case) | 0.6× realtime (10.9 s for 7 s) | 0.6× (12.0 s) |
-| Demo (ordinary playing) | 2.1× | 1.9× |
+| Pedalled 88-key glissando (worst case) | 4.4× realtime (1.61 s for 7 s) | 2.9× (2.41 s) |
+| Demo (ordinary playing) | 14.0× | 9.9× |
+| Pedal (`tests/pedal.json`) | 13.5× | 10.5× |
+| Chord | 11.5× | 9.7× |
+| Fast repeats | 9.3× | 7.6× |
 
-(Measured on a slower machine than before: there, main's worst case had been 2.1×.) The modes
+Natively the same build is 1.7-1.9× faster than main (demo 9.3× → 17.6×; `--check` 14× → 22×).
+That's the explicit SIMD of `src/Simd.h` (docs/MODEL.md, The partials), bit for bit the same
+sound: every render of `--check` compares equal with `cmp`, and so do renders at block sizes 1, 7,
+37 and 513 and at 44.1 and 96 kHz, and the browser's render of `tests/chord.json`. Most of what is
+left with the Space on is the kit's convolver (a quarter of the demo natively), then the voices
+and the sympathetic bank.
+
+The modes
 cost the same as the description they replace: a modal partial is 4-12 components, where the
 prompt, burst and aftersound with their beating partners were up to 18. The cost comes from the
 sympathetic string bank and the steeper noise filters. Healthy: the worst case no slower than

@@ -67,6 +67,16 @@ from CI at milestones.
   detail, `tools/measure/partials.py --key K --layer L` separates data
   problems from engine problems. Compare per mic and averaged over ~0.2 s:
   single mono snapshots are thrown off by beating and the mics' phase.
+- **Speed: the inner loops are explicit SIMD** (`src/Simd.h`: the voice's partials, the sympathetic
+  bank, the body's band noise, the reverb's network; docs/MODEL.md, The partials). They do the scalar
+  code's operations in its order (lane sums as pairs, a − b as a + b · (−1) only where that is the
+  same number, no fused multiply-adds), so a speed change must leave every render bit-identical:
+  `cmp` all of `--check`'s WAVs against the previous build, and renders at odd `--block` sizes (1, 7,
+  37) and `--sr 44100`, which take the leftover-sample paths. `-DPIANO_SIMD_SCALAR` builds the plain
+  path (it must match too). Profile with `perf` (`linux-tools-generic`; `--call-graph dwarf`).
+  Builds default to Release (CMakeLists.txt): an unoptimised page is 5-6× slower, so never report
+  `bench-web.cjs` from one. Lesson: interleaving more voice lanes (16 a pass) gained nothing; the
+  voice loop is bound by its shuffles, not latency.
 - **The strike is recorded from A2 up** (`tools/analyze_strike.py` → `salamander_strike.npz` →
   `PianoStrike.h`): each measured key's velocity-100 recording with every partial notched out,
   0.3 s per mic, through a first-order high shelf per key and layer (the felt's brightening:
@@ -381,8 +391,9 @@ from CI at milestones.
   part's Key & Pedal and Resonance to the bottom. Voices are inline patches where a preset's name
   would be confusing ("Grand", "Octave Down"). `--check` plays every multi; stress each with
   `--multi multis/<m>.json`; test `zone-quiet`. Layers cost a piano each (native demo: 8.2× alone,
-  4.7-6.6× in the factory multis): the browser (≈1.2× alone) can't keep up with a layer, so
-  layers are tested in the plugin. The kit's `bench-web.cjs` can't play a multi (a kit gap).
+  4.7-6.6× in the factory multis, before `src/Simd.h`): the browser was thought too slow for a
+  layer (≈1.2× alone, but that was an unoptimised build; Release is ~14× on the demo), so
+  layers are tested in the plugin: worth retrying in the browser. The kit's `bench-web.cjs` can't play a multi (a kit gap).
 - **Space and the shared Room**: with `ctx.bus().shared` the own Space isn't fed (it rings out). The
   spaces are built once per process (`Reverb::shared`, a mutex natively; the browser's WASI build
   has no threads or `<mutex>`): keep each instance's tail a copy of the measured one, or renders

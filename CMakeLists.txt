@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
+# Optimised unless asked otherwise: without a build type the compilers don't optimise at all, and
+# the browser build runs 5-6× slower than CI's (whose Release build is what the Pages preview plays).
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
 project(piano LANGUAGES C CXX)   # C (and OBJC/OBJCXX on macOS) for the plugin build
 if(APPLE)
   enable_language(OBJC OBJCXX)
