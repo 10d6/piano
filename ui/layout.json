@@ -41,6 +41,9 @@
               "title": "Tone",
               "controls": [
                 {
+                  "param": "tone.piano"
+                },
+                {
                   "param": "tone.bright"
                 },
                 {
@@ -364,6 +367,7 @@
   "paramInfo": {
     "play.touch": "How hard you have to play to get a loud note. Below 0 (lighter touch): soft and medium playing come out louder and brighter, as if you were playing harder. Above 0 (heavier touch): the same playing comes out quieter and darker, and you have to dig in. Listen on soft and medium notes: the curve in the graph bends up or down. The hardest notes don't change.",
     "play.dynamics": "How much quieter soft notes are than hard ones. 100% is the recorded piano's own range. Lower: soft notes come up towards the loud ones, for a more even, compressed level (at 25% a soft note is about 11 dB louder). Higher: soft notes drop further away, for more contrast. Only the level changes, not the tone; the hardest notes stay where they are.",
+    "tone.piano": "Which measured piano plays. Each is a different real instrument, measured from its own recordings: its strings' tuning and stiffness, how each partial decays and beats, its tone at every velocity, its strike and its body's ring. Every other control works the same on each. Notes already ringing keep their piano; the next strike takes the new one.",
     "tone.bright": "Tilts every note's partials: more or less treble per octave of overtones, like harder or softer hammers.",
     "tone.hammer": "The strike at the start of each note: the hammer, key and soundboard's own response, as recorded from A2 up (octave bands of noise below). 0 dB is as measured.",
     "string.unison": "How far the two or three strings of each note are out of tune with each other: the slow beating in a sustained note, and in the treble the spread of each partial's cluster. 100% is as measured; 0% is a perfectly tuned unison.",

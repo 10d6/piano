@@ -3,28 +3,12 @@
 // Do not edit by hand.
 #pragma once
 
+#include "PianoCommon.h"
+
 namespace piano_data {
+namespace salamander {
 
-struct Key { unsigned char note; float cents; float B; unsigned short first, count; float loud[16]; };
-
-// n: partial number; s1, s2: prompt and aftersound decay (dB/s); drop: the aftersound's
-// level at the strike relative to the whole partial (dB, 0 = one stage); beat: Hz;
-// beatDb: the aftersound's beat, peak to trough; phase: right mic against left (rad);
-// x0, s0: a fast transient at the strike, its level over the decay line (dB, -100 = none) and decay (dB/s)
-// s1, s2, drop, x0 and s0 come for soft, medium and loud strikes (layers 2-6, 8-12, 14-16;
-// centred on 0-based layers 3, 9 and 14): soft notes sustain relatively longer
-// dev: cents off the stiff-string frequency, where the partial was measured elsewhere
-// nc, cc, cw: a wide cluster's components (cents from the partial, share of its power)
-// fm, nm: the partial's modes (tools/analyze_modes.py), nm = 0 where it has none (then the fields
-// above describe it); dch: their characteristic decay (dB/s), for blending between keys
-struct Partial { unsigned char n; float s1[3], s2[3], drop[3], beat, beatDb, phase, x0[3], s0[3], dev;
-                 signed char nc; float cc[4], cw[4]; unsigned short fm; unsigned char nm; float dch; };
-// a mode: its offset from the partial's frequency (Hz, the unison's spread) and its decay (dB/s)
-struct Mode { float off, decay; };
-constexpr float kShapeLayer[3] = {3.f, 9.f, 14.f};
-
-constexpr int kKeys = 30;
-constexpr int kLayers = 16;
+static_assert(kKeys == 30 && kLayers == 16, "PianoCommon.h's shapes");
 // MIDI velocity at the middle of each recorded layer
 constexpr float kLayerVel[kLayers] = {13.5f, 30.5f, 35.5f, 40.0f, 45.0f, 48.5f, 53.5f, 60.5f, 68.5f, 76.5f, 84.5f, 92.5f, 100.5f, 108.5f, 116.5f, 124.0f};
 
@@ -17826,11 +17810,6 @@ constexpr signed char modePhases[kModes][kLayers][2] = {
 };
 
 // The strike's noise (hammer, action, soundboard knock): octave bands from 31.25 Hz
-constexpr int kNoiseBands = 10;
-constexpr float kNoiseQ = 1.2f;   // per stage
-constexpr int kNoiseStages = 2;   // identical band-pass stages per band
-constexpr float kNoiseLpRatio = 1.7f;   // then a 4th-order low-pass at this × the lower edge
-constexpr float kNoiseBandLow[kNoiseBands] = {31.25f, 62.50f, 125.00f, 250.00f, 500.00f, 1000.00f, 2000.00f, 4000.00f, 8000.00f, 16000.00f};
 // gain of each band's noise at the strike per key, layer and mic (hundredths of a dB), solved so
 // that the bands together, with their filters' overlap, give the measured spectrum
 constexpr short noiseLevels[kKeys][kLayers][2][kNoiseBands] = {
@@ -18361,4 +18340,5 @@ constexpr float damperDelayMs[88] = {33.00f, 33.00f, 33.00f, 33.00f, 33.00f, 33.
 constexpr float damperDepth[88] = {31.62f, 32.49f, 33.35f, 34.22f, 32.67f, 31.11f, 29.56f, 29.56f, 29.56f, 29.56f, 29.48f, 29.39f, 29.31f, 29.31f, 29.31f, 29.31f, 27.98f, 26.64f, 25.31f, 24.95f, 24.60f, 24.24f, 24.24f, 24.24f, 24.24f, 24.69f, 25.14f, 25.59f, 25.59f, 25.59f, 25.59f, 25.59f, 25.59f, 25.59f, 25.25f, 24.90f, 24.56f, 25.37f, 26.19f, 27.00f, 27.33f, 27.66f, 27.99f, 27.99f, 27.99f, 27.99f, 28.00f, 28.02f, 28.03f, 28.28f, 28.54f, 28.79f, 28.79f, 28.79f, 28.79f, 28.79f, 28.79f, 28.79f, 27.23f, 25.68f, 24.12f, 24.12f, 24.12f, 24.12f, 24.10f, 24.08f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f, 24.07f};
 constexpr float damperRing[88] = {98.75f, 89.30f, 79.84f, 70.39f, 70.39f, 70.39f, 70.39f, 63.87f, 57.34f, 50.82f, 53.79f, 56.77f, 59.74f, 56.77f, 53.79f, 50.82f, 51.31f, 51.81f, 52.30f, 52.30f, 52.30f, 52.30f, 52.30f, 52.30f, 52.30f, 51.46f, 50.61f, 49.77f, 48.92f, 48.06f, 47.21f, 45.44f, 43.67f, 41.90f, 41.86f, 41.82f, 41.78f, 41.82f, 41.86f, 41.90f, 41.61f, 41.32f, 41.03f, 41.17f, 41.30f, 41.44f, 40.15f, 38.85f, 37.56f, 38.85f, 40.15f, 41.44f, 38.94f, 36.44f, 33.94f, 29.64f, 25.35f, 21.05f, 21.05f, 21.05f, 21.05f, 27.77f, 34.50f, 41.22f, 44.81f, 48.40f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f, 52.00f};
 
+}  // namespace salamander
 }  // namespace piano_data
