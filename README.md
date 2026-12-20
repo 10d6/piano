@@ -1,9 +1,9 @@
 # Piano
 
 A modelled grand piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~7.1 MB HTML file) and as a VST3 / AU plugin. It plays two measured
-grands, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below)
-and the University of Iowa's Steinway B (**Other pianos**, below).
+runs in the browser (one ~9.7 MB HTML file) and as a VST3 / AU plugin. It plays three measured
+grands, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
+the University of Iowa's Steinway B and VCSL's Kawai (**Other pianos**, below).
 
 How it's modelled, in detail: [`docs/MODEL.md`](docs/MODEL.md). How it's
 tested against the real piano: [`docs/TESTING.md`](docs/TESTING.md).
@@ -189,6 +189,16 @@ each; notes already ringing keep their piano when you switch.
   D♯4, partly the piano, partly the recording), and it is set to sound as loud as the Yamaha by ear.
   It lands a median 11.8 % from its recordings (the Salamander 8.5 %; docs/TESTING.md), weakest at
   pp in the top octave, where its recordings are near the room's noise. Try *Steinway B*.
+- **Kawai grand (VCSL)**: the Versilian Community Sample Library's Kawai grand (CC0), recorded at
+  four velocities on 38 keys at their natural levels. The engine takes 30 of them (in the middle the
+  recorded whole tones nearest a minor third apart). It has the widest dynamics of the three (about
+  34 dB from its softest layer to its loudest): as loud as the Yamaha by ear from velocity 100 up,
+  7 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
+  strings drifted a little between them, so most of its middle partials keep the per-layer decay
+  description rather than shared modes, and its treble's soft takes are cut short (1-4 s). It lands a
+  median 19.2 % from its recordings (bass 15.1, middle 14.9, C6 up 32); it borrows the Salamander's
+  key, pedal and damper noises too (its own release recordings aren't measured yet). Try *Kawai
+  Grand*.
 
 docs/MODEL.md (Other pianos) has the details and how to add another.
 
@@ -288,6 +298,13 @@ condition to the Salamander's (instrument-research's `LICENSES.md` suggests writ
 from the University before a commercial release). The recordings are read through
 10d6/instrument-research's copy (`audio/iowa_mis/piano`) and its audit of their file names.
 
+The Kawai grand (`src/KawaiData.h`, `src/KawaiStrike.h`, `tools/kawai*.json`) is derived from the
+**Versilian Community Sample Library** (VCSL, Versilian Studios), `Chordophones/Zithers/Grand
+Piano, Kawai`, dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): no condition, credited here anyway.
+The recordings are read through 10d6/instrument-research's audit of their file names
+(`tools/fetch_vcsl_pianos.sh` fetches them).
+
 The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
 `tools/make_werner_preset.py`) is derived from **prepared piano samples by Kurt James Werner**
 (CCRMA, 2011), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as
@@ -350,6 +367,10 @@ python3 -I tools/make_header.py tools/iowa.json src/IowaData.h          # and sr
 python3 -I tools/measure/run_all.py --sal $IOWA
 ```
 
+The Kawai likewise, from `KAWAI="<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"` (instrument-research's
+`tools/fetch_vcsl_pianos.sh` fetches VCSL's pianos; its audit, beside this repo or at `$PIANO_RESEARCH`,
+names the files), with `tools/kawai.json` and `src/KawaiData.h`.
+
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)
 
@@ -379,7 +400,7 @@ The browser page and the plugins are built the same way as in synthkit: see
 | | |
 |---|---|
 | `synth.json` | identity (name, IDs, plugin codes) and kit features |
-| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
+| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
 | `docs/` | how it's modelled (`MODEL.md`) and tested (`TESTING.md`) |
 | `tools/` | measuring the recordings, calibrating, comparing with them, stress test, browser benchmark, the reverb's levels and decays (`space.py`) |
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |

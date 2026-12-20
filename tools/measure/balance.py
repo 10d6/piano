@@ -34,7 +34,7 @@ def main():
     a = M.args(__doc__)
     print("model − recording (dB), bands " + " ".join(str(b) for b in BANDS) + " Hz, relative to the fundamental's band")
     errs = []
-    for k, layer in CASES:
+    for k, layer in M.near_cases(CASES):
         rec = M.recording(a.sal, k, layer)
         mod = M.note(a.render, k, M.layer_vel(layer), 2.0)
         f0 = 440 * 2 ** ((k - 69) / 12)

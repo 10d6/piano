@@ -37,8 +37,9 @@ def main():
         for x in (rec, mod):
             t, pw = M.env_power(x, 48000, p["f"], max(k["window"], 0.02), 3.0)
             rows.append([M.at(t, pw, c) if c + 0.1 < t[-1] else np.nan for c in TIMES])
-        sh = M.A.shape_at(p, a.layer - 1)
-        stored = 10 * np.log10(np.mean([M.A.partial_env(p, a.layer - 1, c, ts) ** 2 for c in (0, 1)], 0))
+        ml = M.measured(a.layer) - 1     # the piano's own measured layer (the Salamander's: a.layer - 1)
+        sh = M.A.shape_at(p, ml)
+        stored = 10 * np.log10(np.mean([M.A.partial_env(p, ml, c, ts) ** 2 for c in (0, 1)], 0))
         print(f"n{p['n']:<2d} recording " + " ".join("%6.1f" % v for v in rows[0]))
         print(f"    model     " + " ".join("%6.1f" % v for v in rows[1]))
         print(f"    stored    " + " ".join("%6.1f" % v for v in stored) +

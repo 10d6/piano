@@ -53,7 +53,7 @@ SMOOTH = 0.008         # power smoothing (s)
 TOL = 0.05             # level tolerance: 5 % of specific loudness ≈ 1 dB
 WINDOWS = [("attack", 0.0, 0.08), ("early", 0.08, 0.5), ("sustain", 0.5, 3.0)]
 REGIONS = [("low", 0, 500), ("mid", 500, 4000), ("high", 4000, 1e9)]
-DEFAULT_KEYS = list(range(21, 109, 3))           # every measured key
+DEFAULT_KEYS = list(range(21, 109, 3))           # every measured key (another piano: its own, M.SRC.keys())
 DEFAULT_LAYERS = [4, 8, 13, 16]                 # 13: velocity 100, the on-screen keyboard's
 
 
@@ -134,11 +134,29 @@ def recording_floor(sal):
         if cache.exists():
             FLOOR = np.load(cache)
         else:
-            ps = []
-            for key in (105, 108):
-                for layer in (1, 2):
-                    x, sr = M.source(sal).load(key, layer)
-                    ps.append(np.median(band_powers(x[-int(0.4 * sr):], sr, 0.4), axis=1))
+            src = M.source(sal)
+            if src.name == "salamander":
+                cands = [src.load(key, layer)[0] for key in (105, 108) for layer in (1, 2)]
+                segs = [x[-int(0.4 * SR):] for x in cands]
+            else:
+                # Other sets don't end in their room's noise: VCSL's are faded to digital silence, the
+                # top keys' soft takes are 1-2 s (the note still in their last 0.4 s), and the Iowa
+                # piano's top notes ring on through theirs. The four quietest 0.4 s stretches of the
+                # soft takes that last 4 s or more, each ending at 85 % of its take (before a fade),
+                # that aren't silence.
+                segs = []
+                for key in src.keys():
+                    for layer in (1, 2):
+                        x = src.load(key, layer)[0]
+                        if len(x) < 4 * SR:
+                            continue
+                        e = int(0.85 * len(x))
+                        seg = x[e - int(0.4 * SR):e]
+                        pw = np.mean(seg ** 2)
+                        if pw > 1e-15:
+                            segs.append((pw, seg))
+                segs = [g for _, g in sorted(segs, key=lambda t: t[0])[:4]]
+            ps = [np.median(band_powers(g, SR, 0.4), axis=1) for g in segs]
             FLOOR = np.median(np.array(ps), axis=0)          # (2, bands)
             np.save(cache, FLOOR)
     return FLOOR
@@ -181,11 +199,16 @@ def distance(Nr, Nm):
 # --- recordings and renders -------------------------------------------------------------------
 
 def rec_loudness(sal, key, layer):
-    cache = M.TMP / f"perc_rec_{'' if M.SRC.name == 'salamander' else M.SRC.name + '_'}{key}_{layer}.npy"
+    """A recording's loudness pattern, over its first 3 s, or over all of it where it is shorter
+    (VCSL's Kawai's treble, cut at 1-4 s; the Salamander's C8 at layer 4): the distance then
+    compares the render only where the recording has sound, not against a silence it never had."""
+    x = M.recording(sal, key, layer)
+    length = min(3.0, len(x) / SR)
+    tag = "" if length >= 3.0 else "_short"
+    cache = M.TMP / f"perc_rec_{'' if M.SRC.name == 'salamander' else M.SRC.name + '_'}{key}_{layer}{tag}.npy"
     if cache.exists():
         return np.load(cache)
-    x = M.recording(sal, key, layer)
-    N = loudness(x)
+    N = loudness(x, length=length)
     np.save(cache, N)
     return N
 
@@ -278,7 +301,7 @@ def main():
         print(summary(A_, "A: "))
         print(summary(B_, "B: "))
         return
-    keys = [int(k) for k in a.keys.split(",")]
+    keys = [int(k) for k in a.keys.split(",")] if a.keys != ",".join(map(str, DEFAULT_KEYS)) else M.SRC.keys()
     layers = [int(v) for v in a.layers.split(",")] if a.layers != ",".join(map(str, DEFAULT_LAYERS)) else M.layers(DEFAULT_LAYERS)
     rows = run(a.render, a.sal, keys, layers, not a.no_yardstick, json.loads(a.params))
     print(f"{'note':5s}{'layer':>6s}  {'score':>6s} {'attack':>7s} {'early':>6s} {'sust':>6s}  {'yard':>5s}   "

@@ -13,6 +13,7 @@ the strike and a decay.
     python3 -I tools/analyze_body.py <recordings dir> tools/salamander.json tools/salamander_body.json   # or iowa
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -73,9 +74,12 @@ def between(seg, sr, f0, B, freqs=None):
     return np.array(out)
 
 
-def loudness(key, layer, mic):
-    """A layer's partials' power, one mic (dB)."""
-    return 10 * np.log10(sum(10 ** (p["levels"][layer][mic] / 10) for p in key["partials"]) + 1e-30)
+def loudness(key, layer, mic, lo=None):
+    """A layer's partials' power, one mic (dB): all of them, or those in the octave band from lo."""
+    ps = [p for p in key["partials"] if lo is None or lo <= p["f"] < 2 * lo]
+    if not ps:
+        return None
+    return 10 * np.log10(sum(10 ** (p["levels"][layer][mic] / 10) for p in ps) + 1e-30)
 
 
 def main():
@@ -139,16 +143,34 @@ def main():
                     if ok.sum() >= 2 and dec[b] is not None:
                         lev[layer, c, b] = float(np.mean(s[ok] - dec[b] * tc[ok]))
         dec = [-60.0 if v is None else v for v in dec]
+        own = lev.copy()
         if S.layers < 16:
             # Few layers, the softest ~20 dB over a reverberant room's noise (the Iowa piano): what lies
             # between a soft note's partials is mostly the room, and its ring came out as loud as the
             # note itself on A4 and above it on C8. The soundboard answers in proportion to the strike,
-            # so the softer layers take the loudest layer's ring, moved by their partials' level.
+            # so the softer layers take the loudest layer's ring, moved band by band by their partials'
+            # level in that band: the felt brightens with the strike, so a soft note's top bands fall
+            # far more than its total. Moved by the total, the Kawai's soft rings stood up to 30 dB
+            # over their own at 1-4 kHz, where those can be measured (BODY_DEBUG=1 prints them),
+            # heard as a rattle after the bass's notes; band by band they are within a few dB. A band
+            # without partials takes the nearest band below that has them (below the fundamental, the
+            # total).
             top = S.layers - 1
             for layer in range(top):
                 for c in range(2):
-                    shift = loudness(key, layer, c) - loudness(key, top, c)
+                    total = loudness(key, layer, c) - loudness(key, top, c)
+                    shift, last = np.full(len(BANDS), total), None
+                    for b, lo in enumerate(BANDS):
+                        a, t = loudness(key, layer, c, lo), loudness(key, top, c, lo)
+                        if a is not None and t is not None:
+                            last = a - t
+                        if last is not None:
+                            shift[b] = last
                     lev[layer, c] = np.where(lev[top, c] > -140, lev[top, c] + shift, -150.0)
+        if os.environ.get("BODY_DEBUG"):   # each soft layer's ring against its own, where measurable
+            for layer in range(S.layers - 1):
+                d = np.where((own[layer] > -140) & (lev[layer] > -140), lev[layer] - own[layer], np.nan).mean(0)
+                print(f"   layer {layer + 1} taken - own: " + " ".join("%5.0f" % v for v in d))
         result["keys"].append({"key": key["key"], "name": key["name"], "levels": lev.tolist(), "decay": dec})
         print(f"{key['name']:4s} loud L: " + " ".join("%6.0f" % v for v in lev[-1, 0]) +
               "  | decay " + " ".join("%5.0f" % v for v in dec), flush=True)

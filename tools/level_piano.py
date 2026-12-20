@@ -51,7 +51,10 @@ def main():
     ref_layer = R.layers                         # the Salamander's loudest: each piano's hardest strike
     # (against its layer 15, where the Iowa piano's ff sits, the renders came out 2 dB quieter: the
     # Salamander plays one layer more above it)
-    pairs = [(key, powers(S, key, top), loudness(powers(R, key, ref_layer), 0.0)) for key in S.keys()]
+    # each key against the Salamander's nearest measured key (a semitone away at most: the Kawai's
+    # middle keys are whole tones, the Salamander's minor thirds)
+    near = lambda k: min(R.keys(), key=lambda r: abs(r - k))
+    pairs = [(key, powers(S, key, top), loudness(powers(R, near(key), ref_layer), 0.0)) for key in S.keys()]
 
     def median_log_ratio(g):
         return float(np.median([math.log2(loudness(a, g) / lb) for _, a, lb in pairs]))

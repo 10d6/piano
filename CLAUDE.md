@@ -39,9 +39,14 @@ from CI at milestones.
   (`tools/make_header.py`); never edit them by hand. The measurements are `tools/salamander*.json`
   (`tools/iowa*.json`); README has the pipeline. The Salamander recordings are CC BY 3.0: keep the attribution in
   README and in the plugin/release notes.
-- **Several pianos** (`tone.piano`; docs/MODEL.md, Other pianos): the Salamander (default) and the
+- **Several pianos** (`tone.piano`; docs/MODEL.md, Other pianos): the Salamander (default), the
   Steinway B (Iowa MIS, pp/mf/ff, no formal licence: "without restrictions"; keep its credit in
-  README). The engine reads every measured table through a `piano_data::Instrument`
+  README) and the Kawai grand (VCSL, CC0; v1-v4 on 38 keys, 30 taken, whole tones in the middle; its
+  layers are separate takes, so shared modes fit only part of its middle; treble takes cut at 1-4 s;
+  recordings via instrument-research's `tools/fetch_vcsl_pianos.sh`, audit found at
+  `$PIANO_RESEARCH` or beside this repo). Each piano adds ~2.5 MB to the page (9.7 MB with three).
+  `make_header.repair` is a robust line (it once compounded: the Iowa piano's top keys played up to
+  755 cents sharp); the Salamander's header predates it. The engine reads every measured table through a `piano_data::Instrument`
   (`src/PianoCommon.h`, `src/Instruments.h`): the synth's `inst` (per host block), each voice's `vd`
   (per strike). The Salamander must stay bit-identical (`cmp`); its committed headers were converted
   from the single-piano ones, not regenerated: regenerating moves 4 lines of `noiseLevels` (the
@@ -49,7 +54,9 @@ from CI at milestones.
   either set's directory (`--sal` too); a piano with fewer layers is measured at its own and spread
   over the engine's 16 by `make_header.py` (`virtual`), and the measurement scripts number layers as
   the engine does (`common.measured`). Iowa's soft takes sit ~20 dB over a reverberant room: align
-  with `Iowa.trim`, and its body ring at pp/mf follows ff's (`analyze_body.py`). Its level offset
+  with `Iowa.trim`, and its body ring at pp/mf follows ff's, band by band by the partials
+  (`analyze_body.py`; below C3, C3's ff ring moved by the key's own partials, `make_header.py`: with
+  C3's softer layers the bass rang 10-23 dB loud at 2-8 kHz, likely the rattle the owner heard). Its level offset
   (`level_db`, `tools/level_piano.py`: as loud by ear as the Salamander's layer 16, median key;
   matching summed partial power left it 2-3 dB quiet, which the owner heard) is taken back by the
   tools. Its weak bass fundamental is the piano's and the recording's, not a fault (MODEL.md). A new piano: MODEL.md, Adding a

@@ -6,12 +6,14 @@
 
 #include "PianoStrike.h"
 #include "IowaStrike.h"
+#include "KawaiStrike.h"
 
 namespace piano_data {
 
-constexpr const Instrument* kInstruments[] = {&salamander::instrument, &iowa::instrument};
+constexpr const Instrument* kInstruments[] = {&salamander::instrument, &iowa::instrument, &kawai::instrument};
 constexpr int kInstrumentCount = sizeof(kInstruments) / sizeof(kInstruments[0]);
 // the most modes any piano has (Restrike's slots, Piano::modeSlot)
-constexpr int kMaxModes = salamander::kModes > iowa::kModes ? salamander::kModes : iowa::kModes;
+constexpr int maxOf(int a, int b) { return a > b ? a : b; }
+constexpr int kMaxModes = maxOf(salamander::kModes, maxOf(iowa::kModes, kawai::kModes));
 
 }  // namespace piano_data

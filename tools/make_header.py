@@ -18,21 +18,46 @@ import sys
 
 
 def repair(keys):
-    """The top keys have only 4-5 partials below 20 kHz, and their stiffness or
-    pitch fit can fail. Going up the keyboard, compare each key with a straight
-    line through the two keys below it (log B, cents) and replace clear failures:
-    B off by more than 2.5x, or a pitch fit that fell back to nominal."""
+    """The top keys have only 1-6 partials below 20 kHz, and their stiffness or pitch fit can fail.
+
+    - Stiffness: log B against the key, a robust line (Theil-Sen) through the keys with at least 8
+      partials from G#3 up; a key with fewer whose B is off it by more than 2.5× takes the line's.
+      (Each key was once compared with a line through the two below it, repaired or not: on the
+      Iowa piano that compounded to B = 1.19 at C8, and with B the pitch, 755 cents sharp.)
+    - Pitch: where such a key's fundamental was measured (analyze.py's refine_partials) and the fit
+      lands more than 10 cents from it, the fundamental decides (the Kawai's A7 fit came out 29 cents
+      flat); a fit that fell back to nominal pitch without one takes the robust line of the reliable
+      keys' cents from A4 up."""
     def cents_of(k):
         return 1200 * math.log2(k["f0"] / (440 * 2 ** ((k["key"] - 69) / 12)))
-    for i in range(2, len(keys)):
-        k, p1, p2 = keys[i], keys[i - 1], keys[i - 2]
-        t = (k["key"] - p1["key"]) / (p1["key"] - p2["key"])
-        lb = math.log(p1["B"]) + t * (math.log(p1["B"]) - math.log(p2["B"]))
+
+    def theil_sen(pts):
+        sl = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(pts) for x2, y2 in pts[i + 1:] if x2 != x1)
+        b = sl[len(sl) // 2] if sl else 0.0
+        a = sorted(y - b * x for x, y in pts)[len(pts) // 2]
+        return lambda x: a + b * x
+
+    reliable = [k for k in keys if k["key"] >= 56 and len(k["partials"]) >= 8]
+    if len(reliable) < 3:
+        return
+    lineB = theil_sen([(k["key"], math.log(k["B"])) for k in reliable])
+    lineC = theil_sen([(k["key"], cents_of(k)) for k in reliable if k["key"] >= 69] or
+                      [(k["key"], cents_of(k)) for k in reliable])
+    for k in keys:
+        if len(k["partials"]) >= 8 or k["key"] < 56:
+            continue
+        lb = lineB(k["key"])
         if abs(math.log(k["B"]) - lb) > math.log(2.5):
             print(f"repair {k['name']}: B {k['B']:.2e} -> {math.exp(lb):.2e}")
             k["B"] = math.exp(lb)
-        c = cents_of(p1) + t * (cents_of(p1) - cents_of(p2))
-        if abs(cents_of(k)) < 0.01 and k["key"] != 69:   # the fit fell back to nominal pitch
+        p1st = next((p for p in k["partials"] if p["n"] == 1 and p.get("f_measured")), None)
+        if p1st:
+            f0 = p1st["f"] / math.sqrt(1 + k["B"])
+            if abs(1200 * math.log2(f0 / k["f0"])) > 10:
+                print(f"repair {k['name']}: {cents_of(k):+.1f} c -> {cents_of({**k, 'f0': f0}):+.1f} c (its fundamental)")
+                k["f0"] = f0
+        elif abs(cents_of(k)) < 0.01 and k["key"] != 69:   # the fit fell back to nominal pitch
+            c = lineC(k["key"])
             print(f"repair {k['name']}: {cents_of(k):+.1f} c -> {c:+.1f} c")
             k["f0"] = 440 * 2 ** ((k["key"] - 69) / 12) * 2 ** (c / 1200)
 
@@ -332,7 +357,7 @@ def spread_piano(d, virtual):
     d["layers"] = 16
 
 
-NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)"}   # display names of pianos whose JSON has no "name"
+NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
 
 
@@ -528,9 +553,45 @@ def main():
     # the body's ring (tools/analyze_body.py)
     bpath = sibling("body.json")
     bd = {b["key"]: b for b in json.load(open(bpath))["keys"]}
+    bands_hz = json.load(open(bpath))["bands"]
     if virtual:
+        # Below C3 the ring is C3's (below), but a piano with fewer layers took its soft layers' ring
+        # from its loudest, moved by the partials (analyze_body.py): a bass key takes C3's loudest
+        # layer's ring moved by its own partials, band by band. With C3's soft layers instead, the
+        # Kawai's bass at 90-110 rang 10-17 dB over its recordings at 2-8 kHz (C3's middle layers
+        # are nearly as loud as its loudest; the bass's top bands fall 20 dB), heard as a rattle.
+        by_key = {k["key"]: k for k in keys}
+        top = len(bd[48]["levels"]) - 1
+
+        def band_db(k, layer, mic, lo=None):
+            """the partials' power in the octave band from lo (all of them without), at a measured
+            layer: the keys' levels are already spread over the engine's layers"""
+            ps = [p for p in k["partials"] if lo is None or lo <= p["f"] < 2 * lo]
+            v = virtual[layer]
+            return 10 * math.log10(sum(10 ** (p["levels"][v][mic] / 10) for p in ps) + 1e-30) if ps else None
+
+        for key, b in bd.items():
+            if key >= 48:
+                continue
+            k, c3 = by_key[key], bd[48]["levels"][top]
+            lv = []
+            for layer in range(top + 1):
+                mics = []
+                for mic in range(2):
+                    total = band_db(k, layer, mic) - band_db(k, top, mic)
+                    row, last = [], total
+                    for bi, lo in enumerate(bands_hz):
+                        a, t = band_db(k, layer, mic, lo), band_db(k, top, mic, lo)
+                        if a is not None and t is not None:
+                            last = a - t
+                        row.append(c3[mic][bi] + last if c3[mic][bi] > -140 else -150.0)
+                    mics.append(row)
+                lv.append(mics)
+            b["own_levels"] = lv
         for b in bd.values():
             b["levels"] = spread(b["levels"], virtual)
+            if "own_levels" in b:
+                b["own_levels"] = spread(b["own_levels"], virtual)
     nb = len(json.load(open(bpath))["bands"])
     Mb = band_matrix(json.load(open(bpath))["bands"], 48000.0)
     rows_bl, rows_bd = [], []
@@ -542,11 +603,12 @@ def main():
     for k in keys:
         # below C3 the partials are too dense to tell the ring from the strings: use C3's
         src = bd[k["key"]] if k["key"] >= 48 else bd[48]
+        own = bd[k["key"]].get("own_levels")
         badj = nz_adj.get(k["key"], [0.0] * nb)      # tools/calibrate_noise.py's correction
         # a band that doesn't fade (> -5 dB/s) is the recordings' floor, not ring
         dead = [d > -5.0 for d in src["decay"]]
         lv = []
-        for layer in src["levels"]:
+        for layer in own or src["levels"]:
             mics = []
             for mic in layer:
                 target = [(-150.0 if dead[b] or x < -95 else x + badj[b]) for b, x in enumerate(mic)]

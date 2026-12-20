@@ -18,7 +18,7 @@ import numpy as np
 import soundfile as sf
 
 # the pianos in the engine's order (the Piano choice, tone.piano; src/Instruments.h)
-PIANOS = ["salamander", "iowa"]
+PIANOS = ["salamander", "iowa", "kawai"]
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 RATE = 48000
 # the Salamander's 16 velocity ranges: the engine's layers' velocities for every piano
@@ -71,48 +71,53 @@ class Salamander:
         return LAYER_VEL[self.virtual[layer - 1]]
 
 
-class Iowa:
-    """The University of Iowa Musical Instrument Samples' piano: a Steinway model B, recorded in
-    2001 at pp, mf and ff, every key, 44.1 kHz stereo. The recordings are read through
-    instrument-research's audit of their names (data/struck_string_measurements/piano_iowa_notes.csv:
-    ten files sound another key than their name says), and resampled to 48 kHz. A key missing at a
-    dynamic is its nearest recorded neighbour's recording, transposed by resampling (A0 at every
-    dynamic, C1 at pp, C8 at mf): SUBSTITUTES."""
-    name = "iowa"
-    source = ("University of Iowa Musical Instrument Samples, piano (Steinway model B, 2001; "
-              "freely available without restrictions)")
-    layers = 3
-    virtual = [3, 9, 14]
-    decay_groups = [(1,), (2,), (3,)]
-    loud_layers = [2, 3]
-    phase_from = 2
-    strike_layer = 3
-    hum = 60
-    DYN = ["pp", "mf", "ff"]
-    # (key, layer) → (recorded key, semitones to transpose)
-    SUBSTITUTES = {(21, 1): (22, -1), (21, 2): (23, -2), (21, 3): (22, -1), (24, 1): (25, -1), (108, 2): (107, 1)}
+class Audited:
+    """A set read through instrument-research's audit of its file names
+    (data/struck_string_measurements/piano_<set>_notes.csv: which key each file sounds, by its
+    measured pitch), resampled to 48 kHz. A key missing at a layer is its nearest recorded
+    neighbour's recording, transposed by resampling (SUBSTITUTES: (key, layer) → (recorded key,
+    semitones)). Subclasses say where the files are and how the set is layered."""
+    DYN = []
+    AUDIT = ""
+    SUBSTITUTES = {}
+    KEYS = list(range(21, 109, 3))
 
-    def __init__(self, root):
+    def __init__(self, root, audit_dir):
         self.root = Path(root)
-        audit = self.root.parent.parent.parent / "data" / "struck_string_measurements" / "piano_iowa_notes.csv"
         self.files = {}
-        with open(audit) as f:
+        with open(Path(audit_dir) / self.AUDIT) as f:
             for row in csv.DictReader(f):
+                if row["dyn"] not in self.DYN:
+                    continue
                 k = (int(row["midi"]), self.DYN.index(row["dyn"]) + 1)
                 # two files can sound one key (the same take under two names): keep the one named for it
                 if k not in self.files or row["note"] == row["note_file"]:
                     self.files[k] = row["file"]
 
     def keys(self):
-        return list(range(21, 109, 3))
+        return list(self.KEYS)
+
+    def folder(self, layer):
+        raise NotImplementedError
+
+    def resolve(self, key, layer):
+        """The recorded key that stands for (key, layer), and the semitones to transpose it: a
+        substitute, or for a key the set doesn't have (a measurement script's fixed key list on the
+        Kawai's whole tones), its nearest recorded one."""
+        if (key, layer) in self.SUBSTITUTES:
+            return self.SUBSTITUTES[(key, layer)]
+        if (key, layer) in self.files:
+            return key, 0
+        near = min((k for k, v in self.files if v == layer), key=lambda k: abs(k - key))
+        return near, key - near
 
     def path(self, key, layer):
-        key, _ = self.SUBSTITUTES.get((key, layer), (key, 0))
-        return self.root / self.DYN[layer - 1] / self.files[(key, layer)]
+        key, _ = self.resolve(key, layer)
+        return self.folder(layer) / self.files[(key, layer)]
 
     def load(self, key, layer):
         from scipy.signal import resample_poly
-        _, semis = self.SUBSTITUTES.get((key, layer), (key, 0))
+        _, semis = self.resolve(key, layer)
         x, sr = sf.read(self.path(key, layer), dtype="float64", always_2d=True)
         # to 48 kHz, and a substitute up or down by `semis` (read slower or faster)
         r = Fraction(RATE, sr) * Fraction(2 ** (-semis / 12)).limit_denominator(1000)
@@ -122,10 +127,10 @@ class Iowa:
 
     @staticmethod
     def trim(x, sr):
-        """As trim(), but the soft takes stand only ~20 dB over the room's noise, which crosses 5 % of
-        their peak long before the note does. So: from where a 1 ms RMS first passes 30 % of its peak,
-        back to where it last was under 5 % of its peak or 3× the noise's RMS in the 0.1 s before,
-        less 2 ms."""
+        """As trim(), but the soft takes can stand only ~20 dB over the room's noise (the Iowa
+        piano's), which crosses 5 % of their peak long before the note does. So: from where a 1 ms
+        RMS first passes 30 % of its peak, back to where it last was under 5 % of its peak or 3× the
+        noise's RMS in the 0.1 s before, less 2 ms."""
         m = x.mean(1)
         n = int(0.001 * sr)
         e = np.sqrt(np.convolve(m * m, np.ones(n) / n, mode="same"))
@@ -140,12 +145,77 @@ class Iowa:
         return LAYER_VEL[self.virtual[layer - 1]]
 
 
+class Iowa(Audited):
+    """The University of Iowa Musical Instrument Samples' piano: a Steinway model B, recorded in
+    2001 at pp, mf and ff, every key, 44.1 kHz stereo; ten files sound another key than their name
+    says. Missing: A0 at every dynamic, C1 at pp, C8 at mf."""
+    name = "iowa"
+    source = ("University of Iowa Musical Instrument Samples, piano (Steinway model B, 2001; "
+              "freely available without restrictions)")
+    layers = 3
+    virtual = [3, 9, 14]
+    decay_groups = [(1,), (2,), (3,)]
+    loud_layers = [2, 3]
+    phase_from = 2
+    strike_layer = 3
+    hum = 60
+    DYN = ["pp", "mf", "ff"]
+    AUDIT = "piano_iowa_notes.csv"
+    SUBSTITUTES = {(21, 1): (22, -1), (21, 2): (23, -2), (21, 3): (22, -1), (24, 1): (25, -1), (108, 2): (107, 1)}
+
+    def __init__(self, root):
+        super().__init__(root, Path(root).parent.parent.parent / "data" / "struck_string_measurements")
+
+    def folder(self, layer):
+        return self.root / self.DYN[layer - 1]
+
+
+class Kawai(Audited):
+    """VCSL's Kawai grand ("Grand Piano, K", from VSCO 2 Pro; CC0): 38 keys A0-C8, whole tones in
+    the middle, at 4 layers v1-v4 at their natural levels (about 34 dB from v1 to v4), 44.1 kHz
+    stereo, the files named an octave low (instrument-research's audit sets them right). The engine's
+    30 keys are those nearest a minor third apart: in the middle each grid key's whole-tone
+    neighbour a semitone up (E3 for D#3, ...). Missing: A0 at v1 (C1's, 3 semitones down), A#6 at
+    v4 (B6's, a semitone down), F#7 at v1 and v2 (G7's, a semitone down). The treble's soft takes
+    are cut short (1-4 s)."""
+    name = "kawai"
+    source = "VCSL (Versilian Community Sample Library), Kawai grand piano (CC0 1.0)"
+    layers = 4
+    virtual = [3, 7, 11, 14]
+    decay_groups = [(1,), (2, 3), (4,)]
+    loud_layers = [3, 4]
+    phase_from = 3
+    strike_layer = 4
+    hum = 50
+    DYN = ["v1", "v2", "v3", "v4"]
+    AUDIT = "piano_vcsl_kawai_notes.csv"
+    KEYS = [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 52, 54, 58, 60, 64, 66, 70, 72, 76, 78, 82, 84,
+            87, 90, 93, 96, 99, 102, 105, 108]
+    SUBSTITUTES = {(21, 1): (24, -3), (82, 4): (83, -1), (102, 1): (103, -1), (102, 2): (103, -1)}
+
+    def __init__(self, root):
+        super().__init__(root, research_dir() / "data" / "struck_string_measurements")
+
+    def folder(self, layer):
+        return self.root / "Sustains"
+
+
+def research_dir():
+    """10d6/instrument-research's checkout: $PIANO_RESEARCH, else beside this repo."""
+    import os
+    return Path(os.environ.get("PIANO_RESEARCH", Path(__file__).resolve().parent.parent.parent / "instrument-research"))
+
+
 def open_source(path):
-    """The recording set in a directory: the Salamander's (Samples/*.flac) or the Iowa piano's
-    (pp/, mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano)."""
+    """The recording set in a directory: the Salamander's (Samples/*.flac), the Iowa piano's (pp/,
+    mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano) or VCSL's Kawai grand
+    (Chordophones/Zithers/Grand Piano, Kawai, with Sustains/)."""
     p = Path(path)
     if (p / "Samples").is_dir():
         return Salamander(p)
     if (p / "ff").is_dir() and (p / "pp").is_dir():
         return Iowa(p)
-    raise SystemExit(f"{path}: not a recording set this knows (the Salamander's, or audio/iowa_mis/piano)")
+    if (p / "Sustains").is_dir() and "Kawai" in p.resolve().name and "Legacy" not in p.resolve().name:
+        return Kawai(p)
+    raise SystemExit(f"{path}: not a recording set this knows (the Salamander's, audio/iowa_mis/piano, "
+                     "or VCSL's Grand Piano, Kawai)")

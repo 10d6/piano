@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Kawai Grand", "params": { "tone.piano": 2, "space.type": 2, "space.room": 22, "space.predelay": 10, "space.lowcut": 90 } }
