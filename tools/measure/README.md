@@ -22,7 +22,7 @@ plays that layer.
 instrument-research's `audio/iowa_mis/piano`): the renders then play that piano (`tone.piano`)
 and take back its level offset, and layers are numbered as the engine's (1-16), each answered by
 the piano's nearest measured layer (docs/MODEL.md, Other pianos). `mechanics.py` and `dampers.py`
-measure the Salamander's own release, pedal and `harm*` recordings only. The scripts' fixed key lists
+measure the Salamander's own release, pedal and `harm*` recordings; `dampers.py` also a piano's own `Releases/` (the Kawai's). The scripts' fixed key lists
 are the Salamander's minor thirds; on another piano each moves to its nearest measured key
 (`common.near_keys`), and `perceptual.py` measures the piano's own keys. Today's values for the
 Steinway B: docs/TESTING.md, The other pianos.
@@ -45,7 +45,7 @@ Steinway B: docs/TESTING.md, The other pianos.
 | `mechanics.py` | Do the pedal's thump and ring, the pedal-up noise and each key's release noise match their recordings; how loud is the sympathetic ring a note sets going, relative to the note? | pedal bands within ~1–3 dB over 6 s; release ~2 dB (noise varies take to take); sympathetic ring 20–40 dB under mid notes at 1–2 s |
 | `freestrings.py [--layer L]` | Do the undamped strings above E6 ring along with a single note as loudly as in the recordings (the strike reaching them through the bridge)? The synth's free strings alone, against the recording's peaks | today 29 dB weak: known (MODEL.md) |
 | `pedal.py [--research DIR] [--param K=V]` | Does the sustain pedal lengthen a note's aftersound as on the VCSL Steinway B (KB §10.11)? Renders each key held (pedal up) and let go into the pedal, measured with instrument-research's `piano_partials.py` | VCSL: ~1.0 in the bass, 1.4-1.6 from A3 up; today ~1.0 everywhere: known (MODEL.md) |
-| `dampers.py [--old PATH]` | After key-up, does the residual ring that the damper leaves match the `harm*` samples (at the sfz's mix), lined up where it starts? | within ~3 dB by register to 0.6 s; voices end (−96 dBFS) by ~1 s |
+| `dampers.py [--old PATH]` | After key-up, does the residual ring that the damper leaves match the `harm*` samples (at the sfz's mix), lined up where it starts? With a piano's own release recordings (`--sal <kawai>`): each take at its velocity, held and let go, its partials against key-up and its key-and-damper noise | within ~3 dB by register to 0.6 s; voices end (−96 dBFS) by ~1 s. Kawai: level within ~4 dB at v3-v4 to 0.3 s (a loud A0-B2 6-11 dB under at 0.2-0.3 s; v2 10-14 dB over from 0.2 s), noise within ~3 dB per band |
 | `unacorda.py --render <-DUNA_FELT=0.f build> --model <piano_model_render>` | Does the soft pedal's unison part (one string missed) change a note over time as 10d6/piano-model's simulation does? | within ~2 dB by window, three and two strings |
 | `restrike_felt.py --model <piano_model_render>` | How much of a ringing string's vibration survives a new strike, on piano-model (sets `kRestrikeFeltDb`)? | the felt's take ~0.6 dB |
 | `notes.py` | Do fast repeats always sound, do event orderings behave, how fast do dampers stop notes, when do voices end, are strikes consistent? | every strike sounds (steady within ~1.5 dB); its rise small at 14/s in the bass, where the damper lands 22-33 ms after key-up; strike spread ≤ ~1 dB per channel |

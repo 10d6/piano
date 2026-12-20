@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""After key-up: the strings' level against the Salamander's residual ring (`harm*`).
+"""After key-up: the strings' level against the Salamander's residual ring (`harm*`), or against a
+piano's own release recordings (VCSL's `Releases/`: the Kawai's; see the end).
 
 For each key with a `harm*` sample (every minor third, A0-D#6), a note at velocity 100 held for
 1 s and let go (no pedal). The level is partials 1-6 power-summed (both mics; heterodyned at each
@@ -14,6 +15,13 @@ Healthy: within ~3 dB, by register (single keys scatter more: the residual is a 
 beating). "end" is a voice that has finished (below −96 dBFS), where the recording is near its own
 floor too. `--old PATH` reports another build's fall (the build before measured dampers has no
 residual: its strings fall on at the damper's rate).
+
+A piano with release recordings (the Kawai) is measured against each of them: the note at that
+take's velocity, held 1.5 s and let go, against the take, which starts at key-up. The level of
+partials 1-6 against key-up, 0.05-0.3 s on, shows the landing, the fall and the residual (healthy:
+within ~3 dB by register; single takes scatter); the key and damper's noise is what lies between
+the partials over the first 0.4 s, per octave band, model − recording in dB (healthy: within ~3 dB
+in the bands that carry it, 125 Hz-2 kHz).
 
     python3 -I tools/measure/dampers.py [--render …] [--sal …] [--old …]
 """
@@ -68,8 +76,10 @@ def target(sal, key, depth):
 
 def main():
     a = M.args(__doc__.splitlines()[0], lambda p: p.add_argument("--old"))
+    if (a.sal / "Releases").is_dir():
+        return releases(a)
     if M.SRC.name != "salamander":
-        print("the Salamander's harm* recordings only (other pianos borrow its mechanical noises and dampers)")
+        print("the Salamander's harm* recordings, or a piano's own Releases/ (other pianos borrow the Salamander's)")
         return
     keys = {k["name"]: k for k in json.load(open(M.TOOLS / "salamander.json"))["keys"]}
     dm = json.load(open(M.TOOLS / "salamander_dampers.json"))["keys"]
@@ -93,6 +103,72 @@ def main():
     for reg, by in regs.items():
         print(f"{reg:7s} " + "  ".join(f"+{TIMES[i]:.1f} s: {np.median(by[i]):+5.1f} ({len(by[i])})" if i in by else f"+{TIMES[i]:.1f} s: —"
                                       for i in range(len(TIMES))))
+
+
+REL_TIMES = [0.05, 0.1, 0.2, 0.3]   # later, the takes are near their floor and the voices done
+REL_BANDS = [1, 2, 3, 4, 5, 6, 7]      # 62.5 Hz … 4 kHz, of the noise's octave bands
+
+
+def releases(a):
+    import csv
+    import analyze_releases as AR
+    import piano_source
+    src = M.SRC
+    model = M.model()
+    audit = piano_source.research_dir() / "data" / "struck_string_measurements" / src.AUDIT.replace("_notes", "_release_notes")
+    rows = [r for r in csv.DictReader(open(audit)) if r["dyn"] in src.DYN and (a.sal / "Releases" / r["file"]).exists()]
+    tools = [("model", a.render)] + ([("old", a.old)] if a.old else [])
+
+    def curve(x, freqs, f0):
+        T = float(np.clip(4.0 / f0, 0.008, 0.06))
+        p = sum(10 ** (hetero(x, M.A.RATE if hasattr(M.A, "RATE") else 48000, f, T) / 10) for f in freqs[:6])
+        e = 10 * np.log10(np.maximum(p, 1e-24))
+        j = int(np.argmax(e[:int(0.15 / HOP)]))
+        return [float(np.mean(e[j + int(t / HOP) - 2:j + int(t / HOP) + 3]) - e[j]) if j + int(t / HOP) + 3 <= len(e) else np.nan
+                for t in REL_TIMES]
+
+    def noise(x, freqs):
+        v = AR.notched_var(x[:int(0.4 * 48000)], freqs)
+        with np.errstate(all="ignore"):
+            return 10 * np.log10(np.nanmean(v, axis=0))
+    held = 1.5
+    res = {n: {"curve": {}, "noise": {}} for n, _ in tools}
+    print("partials 1-6 against key-up (dB) at " + " / ".join(f"{t:g}" for t in REL_TIMES) +
+          " s: recording | " + " | ".join(n for n, _ in tools) + ";  noise model − recording, 62 Hz … 4 kHz")
+    for r in sorted(rows, key=lambda r: (int(r["midi"]), r["dyn"])):
+        midi, layer = int(r["midi"]), src.DYN.index(r["dyn"]) + 1
+        f0 = float(r["f0"])
+        near = min(model.values(), key=lambda k: abs(k["key"] - midi))
+        x = AR.load(a.sal / "Releases" / r["file"])
+        freqs = AR.partials(x, f0, near["B"])
+        rc, rn = curve(x, freqs, f0), noise(x, freqs)
+        vel = int(round(piano_source.LAYER_VEL[src.virtual[layer - 1]]))
+        line = [f"{midi:3d} {r['dyn']}  " + " ".join(f"{v:4.0f}" for v in rc)]
+        reg = "A0-B2" if midi < 48 else "C3-B4" if midi < 72 else "C5-D#6"
+        for n, tool in tools:
+            y, _ = M.render(tool, [{"t": 0, "on": midi, "vel": vel}, {"t": held, "off": midi}], held + 1.2, {"play.velmap": 1})
+            y = y[int(held * 48000):]
+            mf = AR.partials(y, f0, near["B"])
+            mc, mn = curve(y, mf, f0), noise(y, mf)
+            line.append(" ".join(f"{v:4.0f}" for v in mc))
+            d = np.array(mc) - np.array(rc)
+            res[n]["curve"].setdefault(reg, []).append(d)
+            res[n].setdefault("by", {}).setdefault((reg, r["dyn"]), []).append(d)
+            dn = (mn - rn)[REL_BANDS]
+            res[n]["noise"].setdefault(reg, []).append(dn)
+            if n == "model":
+                line.append("noise " + " ".join("%+4.0f" % v for v in dn))
+        print(" | ".join(line), flush=True)
+    for n, _ in tools:
+        print(f"\n{n} − recording, median by register and layer (level at " + " / ".join(f"{t:g}" for t in REL_TIMES) + " s)")
+        for reg in ("A0-B2", "C3-B4", "C5-D#6"):
+            print(f"{reg:7s} " + "   ".join(f"{v}: " + " ".join("%+5.1f" % x for x in np.nanmedian(res[n]["by"][(reg, v)], axis=0))
+                                          for v in src.DYN if (reg, v) in res[n]["by"]))
+        print(f"{n} − recording, median by register")
+        for reg in ("A0-B2", "C3-B4", "C5-D#6"):
+            c = np.nanmedian(res[n]["curve"][reg], axis=0)
+            z = np.nanmedian(res[n]["noise"][reg], axis=0)
+            print(f"{reg:7s} level " + " ".join("%+5.1f" % v for v in c) + "   noise " + " ".join("%+4.0f" % v for v in z))
 
 
 if __name__ == "__main__":

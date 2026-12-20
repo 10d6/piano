@@ -196,9 +196,10 @@ each; notes already ringing keep their piano when you switch.
   7 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
   strings drifted a little between them, so most of its middle partials keep the per-layer decay
   description rather than shared modes, and its treble's soft takes are cut short (1-4 s). It lands a
-  median 19.2 % from its recordings (bass 15.1, middle 14.9, C6 up 32); it borrows the Salamander's
-  key, pedal and damper noises too (its own release recordings aren't measured yet). Try *Kawai
-  Grand*.
+  median 18.1 % from its recordings (bass 13.1, middle 14.4, C6 up 32). Its key-up is its own,
+  from VCSL's release recordings: the key and damper's noise, and dampers that land and fall as the
+  Kawai's do (in the bass, later and slower after a loud strike); the pedal's noises are the
+  Salamander's (not recorded). Try *Kawai Grand*.
 
 docs/MODEL.md (Other pianos) has the details and how to add another.
 
@@ -369,7 +370,14 @@ python3 -I tools/measure/run_all.py --sal $IOWA
 
 The Kawai likewise, from `KAWAI="<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"` (instrument-research's
 `tools/fetch_vcsl_pianos.sh` fetches VCSL's pianos; its audit, beside this repo or at `$PIANO_RESEARCH`,
-names the files), with `tools/kawai.json` and `src/KawaiData.h`.
+names the files), with `tools/kawai.json` and `src/KawaiData.h`. Its key release comes from its own
+release recordings instead of borrowing the Salamander's (the pedal is still borrowed: none recorded):
+
+```
+python3 -I tools/analyze_releases.py "$KAWAI" tools/kawai.json tools/kawai_mech.json tools/kawai_dampers.json --report
+python3 -I tools/make_header.py tools/kawai.json src/KawaiData.h      # uses them when both are there; build
+python3 -I tools/measure/dampers.py --sal "$KAWAI"                     # against the release recordings
+```
 
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)

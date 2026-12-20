@@ -44,7 +44,10 @@ from CI at milestones.
   README) and the Kawai grand (VCSL, CC0; v1-v4 on 38 keys, 30 taken, whole tones in the middle; its
   layers are separate takes, so shared modes fit only part of its middle; treble takes cut at 1-4 s;
   recordings via instrument-research's `tools/fetch_vcsl_pianos.sh`, audit found at
-  `$PIANO_RESEARCH` or beside this repo). Each piano adds ~2.5 MB to the page (9.7 MB with three).
+  `$PIANO_RESEARCH` or beside this repo; its key release is its own, `tools/analyze_releases.py` from VCSL's `Releases/`: the
+  key-and-damper noise and `damperFall` (null for the others: `damperRate`'s judgment), whose landing and
+  fall blend by the strike's layer in the bass (loud lands ~100 ms later, falls slower); pedal still the
+  Salamander's; `dampers.py --sal <kawai>` checks it). Each piano adds ~2.5 MB to the page (9.7 MB with three).
   `make_header.repair` is a robust line (it once compounded: the Iowa piano's top keys played up to
   755 cents sharp); the Salamander's header predates it. The engine reads every measured table through a `piano_data::Instrument`
   (`src/PianoCommon.h`, `src/Instruments.h`): the synth's `inst` (per host block), each voice's `vd`
