@@ -22,7 +22,9 @@ plays that layer.
 instrument-research's `audio/iowa_mis/piano`): the renders then play that piano (`tone.piano`)
 and take back its level offset, and layers are numbered as the engine's (1-16), each answered by
 the piano's nearest measured layer (docs/MODEL.md, Other pianos). `mechanics.py` and `dampers.py`
-measure the Salamander's own release, pedal and `harm*` recordings only. Today's values for the
+measure the Salamander's own release, pedal and `harm*` recordings only. The scripts' fixed key lists
+are the Salamander's minor thirds; on another piano each moves to its nearest measured key
+(`common.near_keys`), and `perceptual.py` measures the piano's own keys. Today's values for the
 Steinway B: docs/TESTING.md, The other pianos.
 
 | Script | Question | Healthy (today's values: docs/TESTING.md) |

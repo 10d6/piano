@@ -1,5 +1,6 @@
 // Piano: a modal piano whose strings are measured from a real one (a choice of real ones: the
-// Salamander's Yamaha C5 and the Iowa MIS Steinway B, src/Instruments.h; the Salamander below).
+// Salamander's Yamaha C5, the Iowa MIS Steinway B and VCSL's Kawai grand, src/Instruments.h; the
+// Salamander below).
 //
 // Each key is a bank of decaying sine partials. Everything about them comes
 // from measurements of the Salamander Grand Piano V3 recordings
@@ -653,7 +654,7 @@ struct Piano : Synth {
     hamUneven = b.add("hammer.uneven").name("Hammer Uneven").range(0, 100).def(0).unit("%").modulatable().group("Hammer Surface");
     // Which measured piano plays (src/Instruments.h; docs/MODEL.md, Other pianos). Append only: a
     // patch stores the index.
-    piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)"}).group("Tone");
+    piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)", "Kawai grand (VCSL)"}).group("Tone");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
     b.kitDefault("arp.envMode", 0);

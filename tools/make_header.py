@@ -18,21 +18,46 @@ import sys
 
 
 def repair(keys):
-    """The top keys have only 4-5 partials below 20 kHz, and their stiffness or
-    pitch fit can fail. Going up the keyboard, compare each key with a straight
-    line through the two keys below it (log B, cents) and replace clear failures:
-    B off by more than 2.5x, or a pitch fit that fell back to nominal."""
+    """The top keys have only 1-6 partials below 20 kHz, and their stiffness or pitch fit can fail.
+
+    - Stiffness: log B against the key, a robust line (Theil-Sen) through the keys with at least 8
+      partials from G#3 up; a key with fewer whose B is off it by more than 2.5× takes the line's.
+      (Each key was once compared with a line through the two below it, repaired or not: on the
+      Iowa piano that compounded to B = 1.19 at C8, and with B the pitch, 755 cents sharp.)
+    - Pitch: where such a key's fundamental was measured (analyze.py's refine_partials) and the fit
+      lands more than 10 cents from it, the fundamental decides (the Kawai's A7 fit came out 29 cents
+      flat); a fit that fell back to nominal pitch without one takes the robust line of the reliable
+      keys' cents from A4 up."""
     def cents_of(k):
         return 1200 * math.log2(k["f0"] / (440 * 2 ** ((k["key"] - 69) / 12)))
-    for i in range(2, len(keys)):
-        k, p1, p2 = keys[i], keys[i - 1], keys[i - 2]
-        t = (k["key"] - p1["key"]) / (p1["key"] - p2["key"])
-        lb = math.log(p1["B"]) + t * (math.log(p1["B"]) - math.log(p2["B"]))
+
+    def theil_sen(pts):
+        sl = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(pts) for x2, y2 in pts[i + 1:] if x2 != x1)
+        b = sl[len(sl) // 2] if sl else 0.0
+        a = sorted(y - b * x for x, y in pts)[len(pts) // 2]
+        return lambda x: a + b * x
+
+    reliable = [k for k in keys if k["key"] >= 56 and len(k["partials"]) >= 8]
+    if len(reliable) < 3:
+        return
+    lineB = theil_sen([(k["key"], math.log(k["B"])) for k in reliable])
+    lineC = theil_sen([(k["key"], cents_of(k)) for k in reliable if k["key"] >= 69] or
+                      [(k["key"], cents_of(k)) for k in reliable])
+    for k in keys:
+        if len(k["partials"]) >= 8 or k["key"] < 56:
+            continue
+        lb = lineB(k["key"])
         if abs(math.log(k["B"]) - lb) > math.log(2.5):
             print(f"repair {k['name']}: B {k['B']:.2e} -> {math.exp(lb):.2e}")
             k["B"] = math.exp(lb)
-        c = cents_of(p1) + t * (cents_of(p1) - cents_of(p2))
-        if abs(cents_of(k)) < 0.01 and k["key"] != 69:   # the fit fell back to nominal pitch
+        p1st = next((p for p in k["partials"] if p["n"] == 1 and p.get("f_measured")), None)
+        if p1st:
+            f0 = p1st["f"] / math.sqrt(1 + k["B"])
+            if abs(1200 * math.log2(f0 / k["f0"])) > 10:
+                print(f"repair {k['name']}: {cents_of(k):+.1f} c -> {cents_of({**k, 'f0': f0}):+.1f} c (its fundamental)")
+                k["f0"] = f0
+        elif abs(cents_of(k)) < 0.01 and k["key"] != 69:   # the fit fell back to nominal pitch
+            c = lineC(k["key"])
             print(f"repair {k['name']}: {cents_of(k):+.1f} c -> {c:+.1f} c")
             k["f0"] = 440 * 2 ** ((k["key"] - 69) / 12) * 2 ** (c / 1200)
 
@@ -332,7 +357,7 @@ def spread_piano(d, virtual):
     d["layers"] = 16
 
 
-NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)"}   # display names of pianos whose JSON has no "name"
+NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
 
 

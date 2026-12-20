@@ -42,7 +42,7 @@ def main():
     mdl = M.model()
     allv = []
     print("ring between partials, model − recording (dB), bands " + " ".join(str(b) for b in BANDS) + " Hz")
-    for key, layer in CASES:
+    for key, layer in M.near_cases(CASES):
         k = mdl[key]
         rec = M.recording(a.sal, key, layer)
         mod = M.note(a.render, key, M.layer_vel(layer), 3.5)

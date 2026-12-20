@@ -28,7 +28,7 @@ def main():
     a = M.args(__doc__)
     mdl = M.model()
     tot = {v: [] for v in M.layers(LAYERS)}
-    for key in KEYS:
+    for key in M.near_keys(KEYS):
         k = mdl[key]
         for v in tot:
             x, sr = M.recording(a.sal, key, v), 48000

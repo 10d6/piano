@@ -37,7 +37,7 @@ def extra(p):
 def main():
     a = M.args(__doc__, extra)
     tot = []
-    for k, layer in CASES:
+    for k, layer in M.near_cases(CASES):
         r = bands(M.recording(a.sal, k, layer))
         m = bands(M.note(a.render, k, M.layer_vel(layer), 1.0))
         tot.append(m - r)

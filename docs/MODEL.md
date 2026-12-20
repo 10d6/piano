@@ -12,6 +12,8 @@ checked against the real piano.
 - [The recordings](#the-recordings)
 - [Other pianos](#other-pianos)
   - [The Steinway B (Iowa)](#the-steinway-b-iowa)
+  - [The Kawai grand (VCSL)](#the-kawai-grand-vcsl)
+  - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
 - [The measured piano](#the-measured-piano)
@@ -155,7 +157,7 @@ Things to know about these recordings:
 
 ## Other pianos
 
-The engine plays any of several measured pianos (**Piano**, `tone.piano`, in Tone): each is a
+The engine plays any of three measured pianos (**Piano**, `tone.piano`, in Tone): each is a
 real instrument measured from its own recordings by the same pipeline, and every control, the
 creative additions included, works the same on each. The Salamander's Yamaha C5 is the default
 and stays bit-identical to the single-piano engine. The rest of this document describes the
@@ -226,11 +228,64 @@ it.
   limiter by 2.5 dB (the Salamander's pedalled glissando, 1 dB).
 
 How close it is (`tools/measure/perceptual.py --sal <iowa>`, every measured key at pp, mf and ff):
-median **11.8 %** (bass 11.9, middle 8.7, C6 up 22.8; pp 14.8, mf 11.1, ff 9.6), against 13.2 %
+median **11.8 %** (bass 12.0, middle 8.7, C6 up 20.7; pp 14.8, mf 11.2, ff 9.6), against 13.2 %
 before calibrating the noise and attack and recording the strike. The Salamander, measured at four
 of its sixteen layers, is 8.5 % (bass 8.7, middle 4.9, treble 22). The weakest: the top octave's pp
-(D♯7-C8, 50-100 %), where a note stands little above the room's noise; the docs/TESTING.md table
-has the rest.
+(D♯7-C8, 50-100 %), where a note stands little above the room's noise (there the distance's
+percentages are of a sustain that is nearly silent in both); the docs/TESTING.md table has the rest.
+Its top five keys played 92-755 cents sharp until the tuning repair below was fixed (PR #56).
+
+### The Kawai grand (VCSL)
+
+VCSL's (the Versilian Community Sample Library's) Kawai grand, "Grand Piano, K" from VSCO 2 Pro,
+CC0: 38 keys from A0 to C8 (about a minor third apart at the ends, whole tones from C3 to C6) at four
+layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz stereo, close-miked,
+50 Hz hum. The files are named an octave low; instrument-research's audit
+(`piano_vcsl_kawai_notes.csv`) gives each its key, and `piano_source.Kawai` reads through it.
+
+- **Keys.** The engine's 30 (`Kawai.KEYS`): A0-A2 and D♯5-C8 on the minor-third grid, between them
+  the recorded whole tones nearest it (E3 for D♯3, F♯3, A♯3, C4, E4, F♯4, A♯4, C5). The engine
+  doesn't need them a minor third apart: each key holds its note, and the keys between are
+  interpolated as on the Salamander. Missing at a layer and transposed from a neighbour: A0 at v1
+  (C1's, 3 semitones down), A♯6 at v4 and F♯7 at v1-v2 (a semitone down).
+- **Layers.** v1-v4 sit at engine layers 3, 7, 11 and 14; the soft, medium and loud decay shapes are
+  v1, v2-v3 and v4.
+- **The layers are separate takes.** Each layer's partials fit their modes well alone (C4: 1.5-2.4 dB
+  for one layer), but not all four together (4.2 dB): the strings drifted a little between the takes,
+  and the engine's modes are shared by every layer (Restrike folds by them). So most of the middle
+  keys' partials keep the per-layer decay description (`analyze_modes.py` keeps a partial's modes only
+  where they fit better; C4 has them on 14 of 56 partials, A♯3 on 13 of 61, the bass on most).
+  `choose_modes.py` still found the modes nearer on 29 of 30 keys.
+- **Short treble takes.** From D♯5 up, the soft takes stop after 1-4 s (faded to digital silence),
+  the loud ones after 2-5 s: decays there are measured over what there is.
+- **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 8.27 dB (`level_piano.py`, each
+  key against the Salamander's nearest measured key). Its dynamics are the widest of the three:
+  rendered, it is as loud as the Salamander from velocity 100 up (median within 0.6 dB-equivalent),
+  1.3 dB quieter at 70 and 6.7 dB quieter at 40.
+- Borrowed, as for the Iowa piano: the Salamander's release, pedal and damper measurements (the
+  Kawai's own release recordings, `Releases/`, aren't measured yet) and its hammer surface.
+
+How close it is (`perceptual.py --sal <kawai>`, 30 keys × 4 layers, engine layers 4, 8, 12, 15):
+median **19.2 %** (bass 15.1, middle 14.9, C6 up 32.0; v1 25.1, v2 21.5, v3 17.4, v4 14.9), against 21.1 % before
+calibrating the noise and attack and recording the strike. The
+weakest: the treble's soft takes (E5-C8 at v1-v2, 40-230 %), short and near-silent in the sustain
+window, and the middle keys' sustain (C4, E4, A♯4: 20-60 %), where the per-layer description's beats
+don't line up with the takes'. The docs/TESTING.md table has the rest.
+
+### The top keys' pitch and stiffness
+
+The top keys have 1-6 partials below 20 kHz, and their stiffness (B) and pitch fits can fail.
+`make_header.py`'s `repair`: log B against the key is a robust (Theil-Sen) line through the keys
+with at least 8 partials from G♯3 up, and a key with fewer whose B is off it by more than 2.5× takes
+the line's; where such a key's fundamental was measured and the fit lands more than 10 cents from
+it, the fundamental sets its pitch; a fit that fell back to nominal pitch without a measured
+fundamental takes the robust line of the reliable keys' cents from A4 up. It used to compare each
+key with a line through the two below it, repaired or not: on the Iowa piano that compounded to
+B = 1.19 at C8, and since a key's pitch is f0·√(1 + B), D♯7-C8 played 92, 213, 422 and 755 cents
+sharp. Now the three pianos' top keys come within a few cents of instrument-research's own pitch
+measurements (Iowa A7 +45 / C8 +43 cents against +44 / +47; Kawai −5 to +11 against −6 to +4). The
+Salamander's header was made before, by the old rule, and is kept as it is (bit-identical); made
+again, its F♯7 and C8 would take the new rule's B and C8 the new pitch (+30 cents, from +53).
 
 ### How a piano with fewer layers is stored
 
@@ -252,11 +307,15 @@ interpolated like the partial's.
 
 The measurement tools number layers as the engine does (1-16). A piano with fewer answers for each
 with the measured layer nearest it, recording and render alike (`common.measured`), so every script
-runs on it unchanged; `common.layers` gives its own once each (the Iowa piano's: 4, 10, 15).
+runs on it unchanged; `common.layers` gives its own once each (the Iowa piano's: 4, 10, 15; the
+Kawai's 4, 8, 12, 15). Keys likewise: the scripts' fixed lists are the Salamander's minor thirds, and
+`common.near_keys` / `near_cases` move each to the piano's nearest measured key; a recording asked for
+a key the set doesn't have is its nearest recorded one, transposed (`Audited.resolve`).
 
 ### Adding a piano
 
-1. Teach `tools/piano_source.py` the set: its keys (30, near every minor third A0-C8), its layers
+1. Teach `tools/piano_source.py` the set (an `Audited` one if instrument-research has audited its file
+   names): its keys (30, near every minor third A0-C8), its layers
    and their engine layers (`virtual`), the soft/medium/loud groups, its hum, how to find each
    file, and any key to substitute. Add it to `PIANOS`.
 2. Run the pipeline (README, Measurement data) with its directory and `tools/<name>.json`, then
@@ -1957,7 +2016,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
-| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa) (Other pianos, above) |
+| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL) (Other pianos, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

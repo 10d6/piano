@@ -200,7 +200,7 @@ each. Run it after any change to the sound.
 
 | Measure | Today | Healthy |
 |---|---|---|
-| `perceptual.py`: perceptual distance, 30 keys × 4 layers | median 8.5 %, mean 11.8 %, attack 8.6 (main before the recorded strike: 9.8 / 15.0 / 12.8; before the modes: 24.4 / 26.5); bass 8.7, middle 4.9, treble 22.3 % (main: 8.7 / 6.9 / 29.2, split at C3 and C6); no note more than 0.3 points further from its recording than on main | median well under ~15 %; yardstick 5.4 % |
+| `perceptual.py`: perceptual distance, 30 keys × 4 layers | median 8.5 %, mean 11.9 % (11.8 before a recording shorter than 3 s was compared over its own length only: C8 at layer 4), attack 8.6 (main before the recorded strike: 9.8 / 15.0 / 12.8; before the modes: 24.4 / 26.5); bass 8.7, middle 4.9, treble 22.3 % (main: 8.7 / 6.9 / 29.2, split at C3 and C6); no note more than 0.3 points further from its recording than on main | median well under ~15 %; yardstick 5.4 % |
 | `compare.py`: octave bands over time, median \|error\| | 0.2–3.0 dB (all), 0.2–2.1 dB (first 0.5 s) | 2–5 dB |
 | `levels.py`: overall level by time | −0.8 … −0.0 dB | within ~3 dB |
 | `groups.py`: partials 1-2 / 3-6 / 7-12 / 13-24 at 0.05 / 0.4 / 1.4 s | within ~1 dB, except 13-24 at 0.4 s (−5 dB) | within ~3 dB |
@@ -223,7 +223,10 @@ each. Run it after any change to the sound.
 #### The other pianos
 
 Every measurement runs on another piano's recordings given to `--sal` (`tools/piano_source.py`
-knows the set; the renders then play that piano and take back its level offset). For the Steinway B
+knows the set; the renders then play that piano and take back its level offset; the scripts' fixed
+keys move to the piano's nearest measured ones, and `perceptual.py` measures its own keys and takes
+the floor it adds under the model from the quietest stretches of its soft takes, since VCSL's end in
+digital silence and the Iowa piano's top notes ring through their last seconds). For the Steinway B
 (Iowa), `--sal ../instrument-research/audio/iowa_mis/piano`; a piano with fewer layers answers for
 each engine layer with its nearest measured one (MODEL.md, How a piano with fewer layers is
 stored). `mechanics.py` and `dampers.py` measure the Salamander's release, pedal and `harm*`
@@ -231,7 +234,7 @@ recordings only (the Iowa piano borrows them). Today:
 
 | Measure | Steinway B (Iowa) | Note |
 |---|---|---|
-| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.7 %, attack 14.9, early 8.4, sustain 12.6; bass 11.9, middle 8.7, C6 up 22.8 %; pp 14.8, mf 11.1, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3) | the yardstick is meaningless here: its layers are 122 % apart |
+| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.3 %, attack 14.7, early 8.4, sustain 12.6; bass 12.0, middle 8.7, C6 up 20.7 %; pp 14.8, mf 11.2, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3; before the top keys' tuning repair, PR #56: C6 up 22.8, C8 ff 33.9 now 20.9) | the yardstick is meaningless here: its layers are 122 % apart |
 | worst notes | pp D♯7-C8 50-100 %, pp F♯7 / A7 sustain 100 %+ (a note little above the room's noise), C8 at every layer 34-53 %, D♯6 pp 27 % | the top octave as on the Salamander (C6 up 22 %), its pp worse |
 | `compare.py` | 0.5–2.4 dB (all), 0.4–2.6 dB (first 0.5 s) | |
 | `levels.py` | −0.3 / −0.3 / −0.6 / −1.3 / −8.1 dB at 0.1 / 0.5 / 1 / 2 / 4 s | at 4 s the recordings' room and noise |
@@ -247,7 +250,28 @@ recordings only (the Iowa piano borrows them). Today:
 | loudness against the Salamander, rendered at velocity 40-127 (`perceptual.loudness`, median of 30 keys) | within 0.5 dB-equivalent at every velocity; A0-B2 2.1-3.3 quieter, C5-B6 0.6-1.5 louder | the median within ~1 dB; the bass is the piano's (MODEL.md, The Steinway B) |
 | peaks: `tests/iowa.json`'s velocity-120 chord | limiter 2.5 dB (the Salamander's pedalled glissando 1.0) | its notes' crest factors follow the recordings |
 | `stress.py` with `tone.piano=1`, balanced and overlap, and with `string.restrike=100` | 0 of 300 passages ringing | |
-| `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | the page is 7.1 MB (4.6 MB with one piano) |
+| `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | the page is 9.7 MB with three pianos (4.6 MB with one) |
+
+The Kawai grand (VCSL), `--sal "<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"` (engine layers 4, 8,
+12, 15 are its v1-v4):
+
+| Measure | Kawai grand (VCSL) | Note |
+|---|---|---|
+| `perceptual.py`: 30 keys × v1-v4 | median 19.2 %, mean 27.0 %, attack 15.9, early 14.2, sustain 25.7; bass 15.1, middle 14.9, C6 up 32.0 %; v1 25.1, v2 21.5, v3 17.4, v4 14.9 (before calibrating and recording the strike: 21.1 / 35.0) | layers 104 % apart (yardstick) |
+| worst notes | E5-C8 at v1-v2 40-230 % (short, near-silent takes: the sustain's percentages are of almost nothing); C4, E4, A♯4 20-40 % (sustain 20-60 %: beats) | its layers are separate takes: MODEL.md, The Kawai grand |
+| `compare.py` | 0.4–8.8 dB (A4 at v3 8.8; the rest ≤ 3.7) | |
+| `levels.py` | +0.4 / +0.0 / −0.3 / −0.5 / −2.7 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
+| `groups.py` | within ~2.5 dB but n7-12 at 1.4 s (−5.8) | |
+| `ring.py` | −3…+5 dB at 0.3-0.6 s; 2-37 dB weak at 1-1.5 s, 25-52 dB at 2-3 s | |
+| `balance.py` | 15.6 dB mean \|diff\| | the recordings' noise in empty bands, as on the Iowa piano |
+| `fluctuation.py` | 4.1 dB against 5.0; L/R correlation 0.84 against 0.46 | the per-layer description's beats are less independent between the mics than the modes' |
+| `decay_by_velocity.py` | within 2.2 dB to 0.75 s; −2 to −5 dB at 1.5-2.5 s | |
+| `attack.py` | medians −1.0…+1.0 dB; worst +27 dB at 62 Hz | |
+| `between.py` | 3.5 / 3.4 dB at 0–40 ms / –150 ms | |
+| `freestrings.py` | 38.0 dB weak | not a target |
+| loudness against the Salamander, rendered (median of 30 keys) | +0.6 / −0.5 / −1.3 / −6.7 dB-equivalent at velocity 127 / 100 / 70 / 40 | its dynamics are the widest (~34 dB v1-v4) |
+| `stress.py` with `tone.piano=2` (balanced, overlap, `string.restrike=100`) | 0 of 300 passages ringing | |
+| `bench-web.cjs` with `tone.piano=2`, pedalled glissando | 4.3× realtime (the Salamander's 3.7-4.5× on the same machine) | |
 
 Also:
 

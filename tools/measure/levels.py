@@ -23,7 +23,7 @@ def main():
     a = M.args(__doc__)
     print("level (dB) at " + " / ".join(f"{t:g}" for t in TIMES) + " s: recording | model | difference")
     diffs = []
-    for k, layer in CASES:
+    for k, layer in M.near_cases(CASES):
         rec = M.recording(a.sal, k, layer)
         mod = M.note(a.render, k, M.layer_vel(layer), 5.0)
         sr = 48000

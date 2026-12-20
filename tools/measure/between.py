@@ -35,8 +35,9 @@ def between(x, key, t0, t1):
 def main():
     a = M.args(__doc__)
     model = M.model()
-    D = np.full((len(KEYS), 3, len(WINDOWS), len(BANDS)), np.nan)
-    for i, k in enumerate(KEYS):
+    keys = M.near_keys(KEYS)
+    D = np.full((len(keys), 3, len(WINDOWS), len(BANDS)), np.nan)
+    for i, k in enumerate(keys):
         key = model[k]
         for j, layer in enumerate((6, 10, 14)):
             rec = M.recording(a.sal, k, layer)

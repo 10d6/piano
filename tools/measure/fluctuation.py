@@ -35,7 +35,7 @@ def main():
     mdl = M.model()
     fl = {"rec": [], "mod": []}
     cor = {"rec": [], "mod": []}
-    for key, layer in CASES:
+    for key, layer in M.near_cases(CASES):
         k = mdl[key]
         xs = {"rec": M.recording(a.sal, key, layer), "mod": M.note(a.render, key, M.layer_vel(layer), 2.8)}
         line = []

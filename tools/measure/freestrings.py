@@ -87,7 +87,7 @@ def main():
     vel = M.layer_vel(a.layer)
     diffs = []
     print(f"layer {a.layer}: free strings above E6, dB against the note (0.5-2.5 s): recording / synth (count)")
-    for key in KEYS:
+    for key in M.near_keys(KEYS):
         if key not in model:
             continue
         k = model[key]

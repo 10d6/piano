@@ -133,6 +133,30 @@ def layers(salamander_layers):
     return [engine_layer(m) for m in range(1, SRC.layers + 1)]
 
 
+def near_keys(keys):
+    """The piano's own measured keys nearest the given ones (the scripts' lists are the Salamander's
+    minor thirds; the Kawai's middle keys are whole tones), each once, in order."""
+    if SRC is None:
+        return list(keys)
+    mine = SRC.keys()
+    out = []
+    for k in keys:
+        n = min(mine, key=lambda m: abs(m - k))
+        if n not in out:
+            out.append(n)
+    return out
+
+
+def near_cases(cases):
+    """(key, layer) pairs with each key moved to the piano's nearest measured one."""
+    out = []
+    for k, l in cases:
+        c = (near_keys([k])[0], l)
+        if c not in out:
+            out.append(c)
+    return out
+
+
 def recording(sal, key, layer):
     src = source(sal)
     return src.load(key, layer if src.layers == 16 else

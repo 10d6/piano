@@ -24,7 +24,7 @@ def main():
     a = M.args(__doc__)
     mdl = M.model()
     acc = {g: [] for g in GROUPS}
-    for key, layer in CASES:
+    for key, layer in M.near_cases(CASES):
         k = mdl[key]
         rec = M.recording(a.sal, key, layer)
         mod = M.note(a.render, key, M.layer_vel(layer), 2.5)
