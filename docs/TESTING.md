@@ -234,19 +234,19 @@ recordings only (the Iowa piano borrows them). Today:
 
 | Measure | Steinway B (Iowa) | Note |
 |---|---|---|
-| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.3 %, attack 14.7, early 8.4, sustain 12.6; bass 12.0, middle 8.7, C6 up 20.7 %; pp 14.8, mf 11.2, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3; before the top keys' tuning repair, PR #56: C6 up 22.8, C8 ff 33.9 now 20.9) | the yardstick is meaningless here: its layers are 122 % apart |
+| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.5 %, mean 16.1 %, attack 13.9, early 8.1, sustain 12.6; bass 11.2, middle 8.6, C6 up 20.7 %; pp 14.1, mf 11.0, ff 9.6 (before the soft layers' ring followed their partials band by band, PR #56's review: 11.8 / 16.3, bass 12.0; before calibrating the noise and attack and recording the strike: 13.2 / 23.3; before the top keys' tuning repair, PR #56: C6 up 22.8, C8 ff 33.9 now 20.9) | the yardstick is meaningless here: its layers are 122 % apart |
 | worst notes | pp D♯7-C8 50-100 %, pp F♯7 / A7 sustain 100 %+ (a note little above the room's noise), C8 at every layer 34-53 %, D♯6 pp 27 % | the top octave as on the Salamander (C6 up 22 %), its pp worse |
 | `compare.py` | 0.5–2.4 dB (all), 0.4–2.6 dB (first 0.5 s) | |
 | `levels.py` | −0.3 / −0.3 / −0.6 / −1.3 / −8.1 dB at 0.1 / 0.5 / 1 / 2 / 4 s | at 4 s the recordings' room and noise |
 | `groups.py` | within ~1.3 dB to 0.4 s; 13-24 −4.4 dB at 1.4 s | |
-| `ring.py` | −12…+9 dB at 0.3-0.6 s; 16-36 dB weak at 1-1.5 s, 38-67 dB at 2-3 s | the room's reverberation in the recordings: not played (MODEL.md) |
-| `balance.py` | 19.1 dB mean \|diff\| | bands away from the partials hold the room and its noise (~−63 dBFS), which the model leaves empty |
+| `ring.py` | −28…+2 dB at 0.3-0.6 s (the top band: the soft layers' ring follows their partials there); 11-41 dB weak at 1-1.5 s, 36-65 dB at 2-3 s | the room's reverberation in the recordings: not played (MODEL.md) |
+| `balance.py` | 21.4 dB mean \|diff\| (19.1 before the soft rings followed their partials) | bands away from the partials hold the room and its noise (~−63 dBFS), which the model leaves empty |
 | `fluctuation.py` | 3.2 dB against 3.4; L/R correlation 0.29 against 0.33 | |
 | `decay_by_velocity.py` | within 1 dB | |
 | `attack.py` | medians −0.7…+1.1 dB, 8 kHz −16 dB (the recordings' 44.1 kHz stops at 22 kHz; the strike's top), worst +22 dB at 62 Hz | |
 | `velocity.py` | even steps (C3 and C7 have a 0.5-dB wobble near velocity 80) | |
-| `between.py` | 4.0 / 5.6 / 9.1 / 22.6 dB at 0–40 ms / –150 ms / –400 ms / –1 s | from 0.15 s the room again |
-| `freestrings.py` | 47.5 dB weak (Salamander 29) | not a target (as on the Salamander) |
+| `between.py` | 3.7 / 5.3 / 9.4 / 22.5 dB at 0–40 ms / –150 ms / –400 ms / –1 s | from 0.15 s the room again |
+| `freestrings.py` | 50.8 dB weak (Salamander 29) | not a target (as on the Salamander) |
 | loudness against the Salamander, rendered at velocity 40-127 (`perceptual.loudness`, median of 30 keys) | within 0.5 dB-equivalent at every velocity; A0-B2 2.1-3.3 quieter, C5-B6 0.6-1.5 louder | the median within ~1 dB; the bass is the piano's (MODEL.md, The Steinway B) |
 | peaks: `tests/iowa.json`'s velocity-120 chord | limiter 2.5 dB (the Salamander's pedalled glissando 1.0) | its notes' crest factors follow the recordings |
 | `stress.py` with `tone.piano=1`, balanced and overlap, and with `string.restrike=100` | 0 of 300 passages ringing | |
@@ -257,18 +257,18 @@ The Kawai grand (VCSL), `--sal "<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"`
 
 | Measure | Kawai grand (VCSL) | Note |
 |---|---|---|
-| `perceptual.py`: 30 keys × v1-v4 | median 19.2 %, mean 27.0 %, attack 15.9, early 14.2, sustain 25.7; bass 15.1, middle 14.9, C6 up 32.0 %; v1 25.1, v2 21.5, v3 17.4, v4 14.9 (before calibrating and recording the strike: 21.1 / 35.0) | layers 104 % apart (yardstick) |
+| `perceptual.py`: 30 keys × v1-v4 | median 18.1 %, mean 26.3 %, attack 14.3, early 13.1, sustain 25.0; bass 13.1, middle 14.4, C6 up 32.0 %; v1 25.0, v2 20.6, v3 16.2, v4 15.0; no note further from its recording (before the soft layers' ring followed their partials band by band, PR #56's review: 19.2 / 27.0, bass 15.1, v2 21.5, v3 17.4; before calibrating and recording the strike: 21.1 / 35.0) | layers 104 % apart (yardstick) |
 | worst notes | E5-C8 at v1-v2 40-230 % (short, near-silent takes: the sustain's percentages are of almost nothing); C4, E4, A♯4 20-40 % (sustain 20-60 %: beats) | its layers are separate takes: MODEL.md, The Kawai grand |
 | `compare.py` | 0.4–8.8 dB (A4 at v3 8.8; the rest ≤ 3.7) | |
 | `levels.py` | +0.4 / +0.0 / −0.3 / −0.5 / −2.7 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
 | `groups.py` | within ~2.5 dB but n7-12 at 1.4 s (−5.8) | |
-| `ring.py` | −3…+5 dB at 0.3-0.6 s; 2-37 dB weak at 1-1.5 s, 25-52 dB at 2-3 s | |
-| `balance.py` | 15.6 dB mean \|diff\| | the recordings' noise in empty bands, as on the Iowa piano |
+| `ring.py` | −2…+6 dB at 0.3-0.6 s; 2-36 dB weak at 1-1.5 s, 22-52 dB at 2-3 s | |
+| `balance.py` | 16.0 dB mean \|diff\| | the recordings' noise in empty bands, as on the Iowa piano |
 | `fluctuation.py` | 4.1 dB against 5.0; L/R correlation 0.84 against 0.46 | the per-layer description's beats are less independent between the mics than the modes' |
 | `decay_by_velocity.py` | within 2.2 dB to 0.75 s; −2 to −5 dB at 1.5-2.5 s | |
 | `attack.py` | medians −1.0…+1.0 dB; worst +27 dB at 62 Hz | |
 | `between.py` | 3.5 / 3.4 dB at 0–40 ms / –150 ms | |
-| `freestrings.py` | 38.0 dB weak | not a target |
+| `freestrings.py` | 38.4 dB weak | not a target |
 | loudness against the Salamander, rendered (median of 30 keys) | +0.6 / −0.5 / −1.3 / −6.7 dB-equivalent at velocity 127 / 100 / 70 / 40 | its dynamics are the widest (~34 dB v1-v4) |
 | `stress.py` with `tone.piano=2` (balanced, overlap, `string.restrike=100`) | 0 of 300 passages ringing | |
 | `bench-web.cjs` with `tone.piano=2`, pedalled glissando | 4.3× realtime (the Salamander's 3.7-4.5× on the same machine) | |

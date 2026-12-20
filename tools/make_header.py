@@ -553,9 +553,45 @@ def main():
     # the body's ring (tools/analyze_body.py)
     bpath = sibling("body.json")
     bd = {b["key"]: b for b in json.load(open(bpath))["keys"]}
+    bands_hz = json.load(open(bpath))["bands"]
     if virtual:
+        # Below C3 the ring is C3's (below), but a piano with fewer layers took its soft layers' ring
+        # from its loudest, moved by the partials (analyze_body.py): a bass key takes C3's loudest
+        # layer's ring moved by its own partials, band by band. With C3's soft layers instead, the
+        # Kawai's bass at 90-110 rang 10-17 dB over its recordings at 2-8 kHz (C3's middle layers
+        # are nearly as loud as its loudest; the bass's top bands fall 20 dB), heard as a rattle.
+        by_key = {k["key"]: k for k in keys}
+        top = len(bd[48]["levels"]) - 1
+
+        def band_db(k, layer, mic, lo=None):
+            """the partials' power in the octave band from lo (all of them without), at a measured
+            layer: the keys' levels are already spread over the engine's layers"""
+            ps = [p for p in k["partials"] if lo is None or lo <= p["f"] < 2 * lo]
+            v = virtual[layer]
+            return 10 * math.log10(sum(10 ** (p["levels"][v][mic] / 10) for p in ps) + 1e-30) if ps else None
+
+        for key, b in bd.items():
+            if key >= 48:
+                continue
+            k, c3 = by_key[key], bd[48]["levels"][top]
+            lv = []
+            for layer in range(top + 1):
+                mics = []
+                for mic in range(2):
+                    total = band_db(k, layer, mic) - band_db(k, top, mic)
+                    row, last = [], total
+                    for bi, lo in enumerate(bands_hz):
+                        a, t = band_db(k, layer, mic, lo), band_db(k, top, mic, lo)
+                        if a is not None and t is not None:
+                            last = a - t
+                        row.append(c3[mic][bi] + last if c3[mic][bi] > -140 else -150.0)
+                    mics.append(row)
+                lv.append(mics)
+            b["own_levels"] = lv
         for b in bd.values():
             b["levels"] = spread(b["levels"], virtual)
+            if "own_levels" in b:
+                b["own_levels"] = spread(b["own_levels"], virtual)
     nb = len(json.load(open(bpath))["bands"])
     Mb = band_matrix(json.load(open(bpath))["bands"], 48000.0)
     rows_bl, rows_bd = [], []
@@ -567,11 +603,12 @@ def main():
     for k in keys:
         # below C3 the partials are too dense to tell the ring from the strings: use C3's
         src = bd[k["key"]] if k["key"] >= 48 else bd[48]
+        own = bd[k["key"]].get("own_levels")
         badj = nz_adj.get(k["key"], [0.0] * nb)      # tools/calibrate_noise.py's correction
         # a band that doesn't fade (> -5 dB/s) is the recordings' floor, not ring
         dead = [d > -5.0 for d in src["decay"]]
         lv = []
-        for layer in src["levels"]:
+        for layer in own or src["levels"]:
             mics = []
             for mic in layer:
                 target = [(-150.0 if dead[b] or x < -95 else x + badj[b]) for b, x in enumerate(mic)]

@@ -206,7 +206,16 @@ it.
 - **The body's ring.** In a reverberant room, what lies between a soft note's partials is mostly the
   room: measured per layer, pp A4's ring came out as loud as the note and pp C8's 20 dB louder. The
   soundboard answers in proportion to the strike, so the softer layers take the loudest layer's
-  ring, moved by their partials' level (`analyze_body.py`, for a piano with fewer layers). Bands
+  ring, moved band by band by their partials' level in that band (`analyze_body.py`, for a piano
+  with fewer layers): the felt brightens with the strike, so a soft note's top bands fall far more
+  than its total. Moved by the total (until PR #56's review), the Kawai's soft rings stood up to 29
+  dB over their own at 1-4 kHz where those can be measured (median +3, a quarter over +6 dB); band
+  by band, median −2 and 3 % over +6 dB (the Steinway's: +1 / 23 % before, −3 / 5 % now;
+  `BODY_DEBUG=1` prints them). Below C3, where every key takes C3's ring, such a piano's bass key
+  takes C3's loudest layer's ring moved by its own partials (`make_header.py`): with C3's softer
+  layers, nearly as loud as its loudest, the Kawai's bass at velocity 90-110 rang 10-17 dB over its
+  recordings at 4-8 kHz and the Steinway's at mf 10-23 dB at 2-8 kHz: most likely the rattle the
+  owner heard on the Kawai's bass (like a snare in the room) as each note's attack died. Bands
   that fade slower than 5 dB/s (the room's reverberation, the noise) are left out as on the
   Salamander, so the recordings' long reverberant tail isn't played: Space adds a room.
 - **Level.** The recordings are quieter (ff peaks near −18 dBFS); `levelDb` (11.48 dB,
@@ -699,7 +708,8 @@ pure partials and sound like a bell.
   - Each band gets one decay (a common slope over the louder layers and both
     mics) and a level at the strike per layer and mic.
   - Below C3 the partials are too dense to separate the ring, so those keys
-    use C3's.
+    use C3's (a piano with fewer layers: C3's loudest layer's, moved by the
+    key's own partials, as under Other pianos).
 - **Played** by one bank of band noise shared by all keys, in the synth rather
   than the voice. Each key adds its band powers, which add as independent
   noises do, with a 30 ms rise. The ring therefore outlives a short note's

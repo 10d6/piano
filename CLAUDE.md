@@ -54,7 +54,9 @@ from CI at milestones.
   either set's directory (`--sal` too); a piano with fewer layers is measured at its own and spread
   over the engine's 16 by `make_header.py` (`virtual`), and the measurement scripts number layers as
   the engine does (`common.measured`). Iowa's soft takes sit ~20 dB over a reverberant room: align
-  with `Iowa.trim`, and its body ring at pp/mf follows ff's (`analyze_body.py`). Its level offset
+  with `Iowa.trim`, and its body ring at pp/mf follows ff's, band by band by the partials
+  (`analyze_body.py`; below C3, C3's ff ring moved by the key's own partials, `make_header.py`: with
+  C3's softer layers the bass rang 10-23 dB loud at 2-8 kHz, likely the rattle the owner heard). Its level offset
   (`level_db`, `tools/level_piano.py`: as loud by ear as the Salamander's layer 16, median key;
   matching summed partial power left it 2-3 dB quiet, which the owner heard) is taken back by the
   tools. Its weak bass fundamental is the piano's and the recording's, not a fault (MODEL.md). A new piano: MODEL.md, Adding a
