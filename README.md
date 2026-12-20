@@ -185,7 +185,8 @@ each; notes already ringing keep their piano when you switch.
   between them; no softer or harder strike than recorded is made up). It has no release, pedal or
   damper recordings, so it borrows the Salamander's key and pedal noises and damper measurements.
   Its own balance is kept (its microphones sat over the bass and treble strings: the mid treble is
-  brighter and louder, the low bass quieter), and its level is set to the Salamander's overall.
+  brighter and louder, the low bass quieter: its fundamental is weaker than the Yamaha's from E2 to
+  D♯4, partly the piano, partly the recording), and it is set to sound as loud as the Yamaha by ear.
   It lands a median 11.8 % from its recordings (the Salamander 8.5 %; docs/TESTING.md), weakest at
   pp in the top octave, where its recordings are near the room's noise. Try *Steinway B*.
 
@@ -342,7 +343,7 @@ python3 -I tools/analyze_noise.py $IOWA tools/iowa.json tools/iowa_noise.json
 python3 -I tools/analyze_body.py $IOWA tools/iowa.json tools/iowa_body.json
 python3 -I tools/analyze_hammer.py tools/iowa.json tools/iowa_hammer.json
 python3 -I tools/analyze_point.py tools/iowa.json tools/iowa_point.json
-python3 -I tools/level_piano.py tools/iowa.json
+python3 -I tools/level_piano.py tools/iowa.json $IOWA ../salamander       # as loud by ear as the Salamander
 python3 -I tools/make_header.py tools/iowa.json src/IowaData.h          # and src/IowaStrike.h; build
 # then calibrate_noise.py ×3, choose_modes.py, calibrate_attack.py ×3, analyze_strike.py (→ tools/iowa_strike.npz),
 # make_header.py and a build, as above, each with $IOWA and the iowa files

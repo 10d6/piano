@@ -207,10 +207,23 @@ it.
   ring, moved by their partials' level (`analyze_body.py`, for a piano with fewer layers). Bands
   that fade slower than 5 dB/s (the room's reverberation, the noise) are left out as on the
   Salamander, so the recordings' long reverberant tail isn't played: Space adds a room.
-- **Level.** The recordings are quieter (ff peaks near −18 dBFS); `levelDb` (8.05 dB,
-  `tools/level_piano.py`) makes the measured keys together as loud at ff as the Salamander's at the
-  same engine layer. Each key keeps its own balance: the Iowa microphones sat over the bass and the
-  treble strings, so its A1 is about 6 dB quieter than the Salamander's and its C5 7 dB louder.
+- **Level.** The recordings are quieter (ff peaks near −18 dBFS); `levelDb` (11.48 dB,
+  `tools/level_piano.py`) makes it **as loud to the ear**: each key's ff recording against the
+  Salamander's loudest layer (16: each piano's hardest strike), through the perceptual distance's
+  model of hearing, solved so the median key is as loud on both. Rendered, the two pianos are
+  then within 0.5 dB-equivalent of each other at every velocity from 40 to 127 (median over the 30
+  keys; `perceptual.loudness`, the first 1.5 s). Each key keeps its own balance: the bass (A0-B2)
+  is 2-3 dB quieter than the Salamander's, the treble 1-1.5 dB louder. In the bass that is the
+  piano's own: its fundamental is 11 dB under its partials 1-8 at E2-D♯3 and 8 dB at E3-D♯4,
+  against the Salamander's 3-4 (instrument-research's analysis of the recordings agrees with this
+  one; the VCSL Steinway B, another of the same model, sits between at 8 and 4 dB, so part is the
+  model of piano and part the Iowa recording). It was first matched on the keys' summed partial
+  power at the Salamander's layer 15 (8.05 dB): a few loud treble keys decided that sum, and the
+  Salamander plays one layer more above it, so the Steinway sounded a median 2-3 dB quieter (5 dB
+  in the bass), which the owner heard. Its notes peak as the recordings do (crest factors within
+  ~2 dB of them), but its louder middle and treble make loud chords peak 1.5-6 dB higher than the
+  Salamander's at the same loudness: `tests/iowa.json`'s velocity-120 chord reaches the output
+  limiter by 2.5 dB (the Salamander's pedalled glissando, 1 dB).
 
 How close it is (`tools/measure/perceptual.py --sal <iowa>`, every measured key at pp, mf and ff):
 median **11.8 %** (bass 11.9, middle 8.7, C6 up 22.8; pp 14.8, mf 11.1, ff 9.6), against 13.2 %
@@ -247,7 +260,7 @@ runs on it unchanged; `common.layers` gives its own once each (the Iowa piano's:
    and their engine layers (`virtual`), the soft/medium/loud groups, its hum, how to find each
    file, and any key to substitute. Add it to `PIANOS`.
 2. Run the pipeline (README, Measurement data) with its directory and `tools/<name>.json`, then
-   `tools/level_piano.py tools/<name>.json` before `make_header.py tools/<name>.json
+   `tools/level_piano.py tools/<name>.json <its recordings> <the Salamander's>` before `make_header.py tools/<name>.json
    src/<Name>Data.h`.
 3. Include `<Name>Strike.h` in `src/Instruments.h`, append its Instrument to `kInstruments` (and
    `kMaxModes`), and append its name to the Piano choice in `Synth.cpp` (append only: patches store

@@ -231,7 +231,7 @@ recordings only (the Iowa piano borrows them). Today:
 
 | Measure | Steinway B (Iowa) | Note |
 |---|---|---|
-| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.9 %, attack 15.0, early 8.4, sustain 12.7; bass 11.9, middle 8.7, C6 up 22.8 %; pp 14.8, mf 11.1, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3) | the yardstick is meaningless here: its layers are 122 % apart |
+| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.7 %, attack 14.9, early 8.4, sustain 12.6; bass 11.9, middle 8.7, C6 up 22.8 %; pp 14.8, mf 11.1, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3) | the yardstick is meaningless here: its layers are 122 % apart |
 | worst notes | pp D♯7-C8 50-100 %, pp F♯7 / A7 sustain 100 %+ (a note little above the room's noise), C8 at every layer 34-53 %, D♯6 pp 27 % | the top octave as on the Salamander (C6 up 22 %), its pp worse |
 | `compare.py` | 0.5–2.4 dB (all), 0.4–2.6 dB (first 0.5 s) | |
 | `levels.py` | −0.3 / −0.3 / −0.6 / −1.3 / −8.1 dB at 0.1 / 0.5 / 1 / 2 / 4 s | at 4 s the recordings' room and noise |
@@ -244,6 +244,8 @@ recordings only (the Iowa piano borrows them). Today:
 | `velocity.py` | even steps (C3 and C7 have a 0.5-dB wobble near velocity 80) | |
 | `between.py` | 4.0 / 5.6 / 9.1 / 22.6 dB at 0–40 ms / –150 ms / –400 ms / –1 s | from 0.15 s the room again |
 | `freestrings.py` | 47.5 dB weak (Salamander 29) | not a target (as on the Salamander) |
+| loudness against the Salamander, rendered at velocity 40-127 (`perceptual.loudness`, median of 30 keys) | within 0.5 dB-equivalent at every velocity; A0-B2 2.1-3.3 quieter, C5-B6 0.6-1.5 louder | the median within ~1 dB; the bass is the piano's (MODEL.md, The Steinway B) |
+| peaks: `tests/iowa.json`'s velocity-120 chord | limiter 2.5 dB (the Salamander's pedalled glissando 1.0) | its notes' crest factors follow the recordings |
 | `stress.py` with `tone.piano=1`, balanced and overlap, and with `string.restrike=100` | 0 of 300 passages ringing | |
 | `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | the page is 7.1 MB (4.6 MB with one piano) |
 

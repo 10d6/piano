@@ -50,7 +50,9 @@ from CI at milestones.
   over the engine's 16 by `make_header.py` (`virtual`), and the measurement scripts number layers as
   the engine does (`common.measured`). Iowa's soft takes sit ~20 dB over a reverberant room: align
   with `Iowa.trim`, and its body ring at pp/mf follows ff's (`analyze_body.py`). Its level offset
-  (`level_db`, `tools/level_piano.py`) is taken back by the tools. A new piano: MODEL.md, Adding a
+  (`level_db`, `tools/level_piano.py`: as loud by ear as the Salamander's layer 16, median key;
+  matching summed partial power left it 2-3 dB quiet, which the owner heard) is taken back by the
+  tools. Its weak bass fundamental is the piano's and the recording's, not a fault (MODEL.md). A new piano: MODEL.md, Adding a
   piano; its licence mustn't add conditions beyond CC BY.
 - **Work against the perceptual distance** (`tools/measure/perceptual.py`, docs/TESTING.md):
   it agrees with the owner's ears on 7 of 8 fixes in the history and with two blind listening

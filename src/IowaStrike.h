@@ -100,7 +100,7 @@ constexpr short strikeData[kStrikes][2][kStrikeLen] = {
 
 // the Steinway B (Iowa), as the engine reads it (src/Instruments.h)
 constexpr Instrument instrument{
-  "Steinway B (Iowa)", 8.05f, kLayerVel, keys, kPartials, partials, levels, phases,
+  "Steinway B (Iowa)", 11.48f, kLayerVel, keys, kPartials, partials, levels, phases,
   kModes, modes, modeLevels, modePhases,
   noiseLevels, noiseDecay, noiseDecay2, noiseDrop, bodyLevels, bodyDecay, onsetMs, hammerFc,
   strikeX, strikeEps, strikeLift, surfF12, surfGamma, surfKeySlope, surfGammaSlope, surfRigidHz, surfMassHz, surfMassSlope,
