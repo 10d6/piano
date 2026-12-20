@@ -10,7 +10,7 @@ this measures that energy in octave bands over time windows, removes the
 recordings' own noise floor (hum, hiss), and fits each band with a level at
 the strike and a decay.
 
-    python3 -I tools/analyze_body.py <Salamander dir> tools/salamander.json tools/salamander_body.json
+    python3 -I tools/analyze_body.py <recordings dir> tools/salamander.json tools/salamander_body.json   # or iowa
 """
 import json
 import sys
@@ -20,6 +20,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analyze as A  # noqa: E402
+import piano_source  # noqa: E402
 
 BANDS = 31.25 * 2.0 ** np.arange(10)        # the same octave bands as the strike noise
 WINDOWS = [(0.10, 0.20), (0.20, 0.35), (0.35, 0.6), (0.6, 1.0), (1.0, 1.5), (1.5, 2.2), (2.2, 3.0)]
@@ -59,7 +60,7 @@ def between(seg, sr, f0, B, freqs=None):
         k += 1
     for fk in freqs or []:
         near |= np.abs(f - fk) < width
-    near |= (np.abs(f - 50 * np.round(f / 50)) < 2.5) & (f < 1000)
+    near |= (np.abs(f - A.HUM * np.round(f / A.HUM)) < 2.5) & (f < 1000)
     out = []
     for lo in BANDS:
         band = (f >= lo) & (f < 2 * lo)
@@ -72,16 +73,23 @@ def between(seg, sr, f0, B, freqs=None):
     return np.array(out)
 
 
+def loudness(key, layer, mic):
+    """A layer's partials' power, one mic (dB)."""
+    return 10 * np.log10(sum(10 ** (p["levels"][layer][mic] / 10) for p in key["partials"]) + 1e-30)
+
+
 def main():
-    root, model_path, out_path = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+    S = piano_source.open_source(sys.argv[1])
+    A.use(S)
+    model_path, out_path = sys.argv[2], sys.argv[3]
     model = json.load(open(model_path))
     sr = 48000
     # the recordings' own floor: the last 0.4 s of the quietest top notes
     fl = []
     for name in ("C8", "A7"):
         k = next(k for k in model["keys"] if k["name"] == name)
-        for v in (1, 2, 3):
-            x, _ = A.load(root / "Samples" / f"{name}v{v}.flac")
+        for v in range(1, min(3, S.layers) + 1):
+            x, _ = S.load(k["key"], v)
             for ch in range(2):
                 fl.append(between(x[-int(0.4 * sr):, ch], sr, k["f0"], k["B"]))
     floor = np.nanmedian(np.array(fl), axis=0)
@@ -90,9 +98,9 @@ def main():
     tc = np.array([(a + b) / 2 for a, b in WINDOWS])
     result = {"bands": BANDS.tolist(), "floor": (10 * np.log10(floor)).tolist(), "keys": []}
     for key in model["keys"]:
-        lv = np.full((16, 2, len(BANDS), len(WINDOWS)), np.nan)
-        for layer in range(16):
-            x, _ = A.load(root / "Samples" / f"{key['name']}v{layer + 1}.flac")
+        lv = np.full((S.layers, 2, len(BANDS), len(WINDOWS)), np.nan)
+        for layer in range(S.layers):
+            x, _ = S.load(key["key"], layer + 1)
             for ch in range(2):
                 for w, (a, b) in enumerate(WINDOWS):
                     if int(b * sr) > len(x):
@@ -103,14 +111,14 @@ def main():
         # decay per band from the louder layers, both mics: a common slope, an offset per series
         dec = []
         for b in range(len(BANDS)):
-            series = [lv[l, c, b] for l in range(7, 16) for c in range(2)]
+            series = [lv[l, c, b] for l in range(S.layers) if A.VIRTUAL[l] >= 7 for c in range(2)]
             xs, ys, gs = [], [], []
             for g, s in enumerate(series):
                 ok = np.isfinite(s)
                 if ok.sum() >= 3:
                     xs += list(tc[ok]); ys += list(s[ok]); gs += [g] * int(ok.sum())
             if len(set(gs)) < 2:
-                dec.append(-60.0)
+                dec.append(None)   # too few series for a decay: no ring kept in this band (below)
                 continue
             G = sorted(set(gs))
             M = np.zeros((len(xs), len(G) + 1))
@@ -120,16 +128,29 @@ def main():
             sol, *_ = np.linalg.lstsq(M, np.array(ys), rcond=None)
             dec.append(float(min(max(sol[0], -120.0), -3.0)))
         # level at the strike per layer, mic and band, along that decay
-        lev = np.full((16, 2, len(BANDS)), -150.0)
-        for layer in range(16):
+        lev = np.full((S.layers, 2, len(BANDS)), -150.0)
+        for layer in range(S.layers):
             for c in range(2):
                 for b in range(len(BANDS)):
                     s = lv[layer, c, b]
                     ok = np.isfinite(s)
-                    if ok.sum() >= 2:
+                    # (without a decay of its own, a band's few late windows taken back to the strike
+                    # along a default one came out up to +2 dB on the Iowa piano's D#7: left out)
+                    if ok.sum() >= 2 and dec[b] is not None:
                         lev[layer, c, b] = float(np.mean(s[ok] - dec[b] * tc[ok]))
+        dec = [-60.0 if v is None else v for v in dec]
+        if S.layers < 16:
+            # Few layers, the softest ~20 dB over a reverberant room's noise (the Iowa piano): what lies
+            # between a soft note's partials is mostly the room, and its ring came out as loud as the
+            # note itself on A4 and above it on C8. The soundboard answers in proportion to the strike,
+            # so the softer layers take the loudest layer's ring, moved by their partials' level.
+            top = S.layers - 1
+            for layer in range(top):
+                for c in range(2):
+                    shift = loudness(key, layer, c) - loudness(key, top, c)
+                    lev[layer, c] = np.where(lev[top, c] > -140, lev[top, c] + shift, -150.0)
         result["keys"].append({"key": key["key"], "name": key["name"], "levels": lev.tolist(), "decay": dec})
-        print(f"{key['name']:4s} v12 L: " + " ".join("%6.0f" % v for v in lev[11, 0]) +
+        print(f"{key['name']:4s} loud L: " + " ".join("%6.0f" % v for v in lev[-1, 0]) +
               "  | decay " + " ".join("%5.0f" % v for v in dec), flush=True)
     Path(out_path).write_text(json.dumps(result))
 

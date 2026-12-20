@@ -71,18 +71,20 @@ def band_levels(x, sr, hop=0.02):
 def main():
     global CASES
     root, tool, out_dir = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "measure"))
+    import common as M   # another piano's recordings (tools/piano_source.py): its layers, its renders
+    M.use(root)
     if len(sys.argv) > 4:   # e.g. "45:16,45:6,60:16,60:4"
         CASES = [tuple(int(v) for v in c.split(":")) for c in sys.argv[4].split(",")]
     out_dir.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(len(CASES), 2, figsize=(12, 2.2 * len(CASES)))
     print(f"{'note':6s}{'layer':>6s}{'vel':>5s}  band-level error (dB, median |err| where the recording is within 50 dB of its peak and 10 dB above its noise)")
     for row, (k, layer) in enumerate(CASES):
-        lo, hi = VEL_RANGES[layer - 1]
-        vel = (lo + hi) // 2
-        rec, sr = load_rec(root, k, layer)
+        vel = M.layer_vel(layer)
+        rec, sr = M.recording(root, k, layer), 48000
         length = min(len(rec) / sr, 8.0)
         rec = rec[: int(length * sr)]
-        mod, _ = render(tool, out_dir, k, vel, length)
+        mod, _ = M.note(tool, k, vel, length), sr
         mod = mod[: len(rec)]
         br, edges = band_levels(rec, sr)
         bm, _ = band_levels(mod, sr)

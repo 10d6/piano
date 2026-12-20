@@ -11,7 +11,7 @@ in two stages (the knock, then a slower part: decay, decay2, drop), its level
 taken at the strike and smoothed across the 16 layers. tools/calibrate_noise.py
 then corrects the result by rendering; docs/MODEL.md has the reasoning.
 
-    python3 -I tools/analyze_noise.py <Salamander dir> tools/salamander.json tools/salamander_noise.json
+    python3 -I tools/analyze_noise.py <recordings dir> tools/salamander.json tools/salamander_noise.json   # or iowa
 """
 import json
 import sys
@@ -21,6 +21,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analyze as A  # noqa: E402
+import piano_source  # noqa: E402
 
 BANDS = 31.25 * 2.0 ** np.arange(10)   # lower edges: 31 Hz … 16 kHz
 N = 1024
@@ -72,7 +73,7 @@ def between_ratio(x, sr, key, mic, t, pp):
         near |= np.abs(f - p["f"]) < width
         for c in (p.get("cluster") or {}).get("cents", []):
             near |= np.abs(f - p["f"] * 2 ** (c / 1200)) < width
-    near |= (np.abs(f - 50 * np.round(f / 50)) < 2.5) & (f < 1000)
+    near |= (np.abs(f - A.HUM * np.round(f / A.HUM)) < 2.5) & (f < 1000)
     out = []
     for b, lo in enumerate(BANDS):
         band = (f >= lo) & (f < 2 * lo)
@@ -104,18 +105,20 @@ def smooth_layers(v):
 
 
 def main():
-    root, model_path, out_path = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+    S = piano_source.open_source(sys.argv[1])
+    A.use(S)
+    model_path, out_path = sys.argv[2], sys.argv[3]
     model = json.load(open(model_path))
     win = np.hanning(N)
     freqs = np.fft.rfftfreq(N, 1 / 48000)
     result = {"bands": BANDS.tolist(), "keys": []}
     for key in model["keys"]:
-        levels = np.full((16, 2, len(BANDS)), -150.0)
-        first_t = np.zeros((16, 2, len(BANDS)))
+        levels = np.full((S.layers, 2, len(BANDS)), -150.0)
+        first_t = np.zeros((S.layers, 2, len(BANDS)))
         decays = []
         seen_between = False
-        for layer in range(16):
-            x, sr = A.load(root / "Samples" / f"{key['name']}v{layer + 1}.flac")
+        for layer in range(S.layers):
+            x, sr = S.load(key["key"], layer + 1)
             for mic in range(2):
                 s = x[: int(TMAX * sr) + N, mic]
                 starts = np.arange(0, len(s) - N, HOP)
@@ -144,7 +147,7 @@ def main():
                     l0, s1, s2, tk = A.hinge_fit(tt - tt[0], dd)
                     levels[layer, mic, b] = dd[0] if np.isfinite(dd[0]) else -150   # the peak frame, dB of variance
                     first_t[layer, mic, b] = tt[0]
-                    if layer >= 8:
+                    if A.VIRTUAL[layer] >= 8:   # the louder layers
                         drop = (s1 - s2) * tk if s1 != s2 else 0.0
                         decays.append((b, min(s1, -5.0), min(s2, -5.0), min(0.0, max(-60.0, drop)), dd[0]))
         # per band decays: weighted by level, pooled over the louder layers and both mics
@@ -169,7 +172,7 @@ def main():
                 levels[:, mic, b] = smooth_layers(levels[:, mic, b])
         result["keys"].append({"key": key["key"], "name": key["name"], "levels": levels.tolist(), "decay": dec,
                                "decay2": dec2, "drop": drops, "between": seen_between})
-        print(key["name"], " ".join("%6.0f" % l for l in levels[15, 0]), " | decay", " ".join("%5.0f" % d for d in dec),
+        print(key["name"], " ".join("%6.0f" % l for l in levels[-1, 0]), " | decay", " ".join("%5.0f" % d for d in dec),
               " | then", " ".join("%4.0f" % d for d in dec2), " | drop", " ".join("%4.0f" % d for d in drops), flush=True)
     Path(out_path).write_text(json.dumps(result))
 

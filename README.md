@@ -1,7 +1,9 @@
 # Piano
 
 A modelled grand piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~4.6 MB HTML file) and as a VST3 / AU plugin.
+runs in the browser (one ~7.1 MB HTML file) and as a VST3 / AU plugin. It plays two measured
+grands, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below)
+and the University of Iowa's Steinway B (**Other pianos**, below).
 
 How it's modelled, in detail: [`docs/MODEL.md`](docs/MODEL.md). How it's
 tested against the real piano: [`docs/TESTING.md`](docs/TESTING.md).
@@ -170,6 +172,25 @@ fluctuate about as much as the recordings'.
 can do, costs the same with the modes as before them (docs/TESTING.md). A
 load guard drops the quietest partials first if more than 4000 are sounding.
 
+## Other pianos
+
+**Piano** (Tone) chooses which measured grand plays. Each is a real instrument measured from its
+own recordings by the same pipeline, and every control and creative feature works the same on
+each; notes already ringing keep their piano when you switch.
+
+- **Yamaha C5 (Salamander)**, the default: everything above.
+- **Steinway B (Iowa)**: the University of Iowa Musical Instrument Samples' Steinway model B
+  (2001), recorded at pp, mf and ff on every key in a teaching studio, measured on the same 30
+  keys. Its three dynamics are spread over the engine's 16 layers (the tone changes smoothly
+  between them; no softer or harder strike than recorded is made up). It has no release, pedal or
+  damper recordings, so it borrows the Salamander's key and pedal noises and damper measurements.
+  Its own balance is kept (its microphones sat over the bass and treble strings: the mid treble is
+  brighter and louder, the low bass quieter), and its level is set to the Salamander's overall.
+  It lands a median 11.8 % from its recordings (the Salamander 8.5 %; docs/TESTING.md), weakest at
+  pp in the top octave, where its recordings are near the room's noise. Try *Steinway B*.
+
+docs/MODEL.md (Other pianos) has the details and how to add another.
+
 ## Around the piano
 
 **Space.** The recordings are close-miked, so the room is added: a reverb with five spaces
@@ -256,6 +277,16 @@ from audio recordings into measured model parameters, except for each
 measured key's strike from A2 up (`src/PianoStrike.h`): 0.3 s per microphone of
 its velocity-100 recording with the partials notched out.
 
+The Steinway B (`src/IowaData.h`, `src/IowaStrike.h`, `tools/iowa*.json`) is derived from the
+**University of Iowa Musical Instrument Samples** (University of Iowa Electronic Music Studios),
+piano, Steinway model B, 2001: changed from audio recordings into measured model
+parameters, except for each measured key's strike from A2 up (0.3 s per microphone of its ff
+recording with the partials notched out). The University describes the samples as freely
+available for any project without restrictions; they carry no formal licence, so this adds no
+condition to the Salamander's (instrument-research's `LICENSES.md` suggests written confirmation
+from the University before a commercial release). The recordings are read through
+10d6/instrument-research's copy (`audio/iowa_mis/piano`) and its audit of their file names.
+
 The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
 `tools/make_werner_preset.py`) is derived from **prepared piano samples by Kurt James Werner**
 (CCRMA, 2011), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as
@@ -296,6 +327,28 @@ python3 synthkit/tools/stress.py build/piano_render 300 --keys 21-88 space.room=
 python3 -I tools/space.py build/piano_render                                   # the reverb's levels and decay times
 ```
 
+The Steinway B is measured the same way, from instrument-research's copy of the recordings, with
+`tools/iowa.json` (and `iowa_*`) in place of `tools/salamander.json` and `src/IowaData.h` in place of
+`src/PianoData.h`; `analyze_mech.py`, `analyze_dampers.py`, `hammer_sim.py` and `analyze_surface.py`
+are skipped (it borrows the Salamander's), and after `analyze_point.py`, `tools/level_piano.py
+tools/iowa.json` sets its level and what it borrows:
+
+```
+IOWA=../instrument-research/audio/iowa_mis/piano
+python3 -I tools/analyze.py $IOWA tools/iowa.json                       # ~20 min (see --merge)
+python3 -I tools/analyze_onset.py $IOWA tools/iowa.json tools/iowa_onset.json
+python3 -I tools/analyze_modes.py $IOWA tools/iowa.json --procs 2       # ~10 min
+python3 -I tools/analyze_noise.py $IOWA tools/iowa.json tools/iowa_noise.json
+python3 -I tools/analyze_body.py $IOWA tools/iowa.json tools/iowa_body.json
+python3 -I tools/analyze_hammer.py tools/iowa.json tools/iowa_hammer.json
+python3 -I tools/analyze_point.py tools/iowa.json tools/iowa_point.json
+python3 -I tools/level_piano.py tools/iowa.json
+python3 -I tools/make_header.py tools/iowa.json src/IowaData.h          # and src/IowaStrike.h; build
+# then calibrate_noise.py ×3, choose_modes.py, calibrate_attack.py ×3, analyze_strike.py (→ tools/iowa_strike.npz),
+# make_header.py and a build, as above, each with $IOWA and the iowa files
+python3 -I tools/measure/run_all.py --sal $IOWA
+```
+
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)
 
@@ -325,7 +378,7 @@ The browser page and the plugins are built the same way as in synthkit: see
 | | |
 |---|---|
 | `synth.json` | identity (name, IDs, plugin codes) and kit features |
-| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), the measured data (`PianoData.h`) and the recorded strikes (`PianoStrike.h`), both generated |
+| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
 | `docs/` | how it's modelled (`MODEL.md`) and tested (`TESTING.md`) |
 | `tools/` | measuring the recordings, calibrating, comparing with them, stress test, browser benchmark, the reverb's levels and decays (`space.py`) |
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |

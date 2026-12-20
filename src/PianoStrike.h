@@ -99,7 +99,7 @@ constexpr short strikeData[kStrikes][2][kStrikeLen] = {
 
 // the Yamaha C5 (Salamander), as the engine reads it (src/Instruments.h)
 constexpr Instrument instrument{
-  "Yamaha C5 (Salamander)", kLayerVel, keys, kPartials, partials, levels, phases,
+  "Yamaha C5 (Salamander)", 0.00f, kLayerVel, keys, kPartials, partials, levels, phases,
   kModes, modes, modeLevels, modePhases,
   noiseLevels, noiseDecay, noiseDecay2, noiseDrop, bodyLevels, bodyDecay, onsetMs, hammerFc,
   strikeX, strikeEps, strikeLift, surfF12, surfGamma, surfKeySlope, surfGammaSlope, surfRigidHz, surfMassHz, surfMassSlope,

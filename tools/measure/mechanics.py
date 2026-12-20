@@ -57,6 +57,9 @@ def diff_row(label, r, m):
 
 def main():
     a = M.args(__doc__)
+    if M.SRC.name != "salamander":
+        print("the Salamander's release and pedal recordings only (other pianos borrow its mechanical noises and dampers)")
+        return
     smp = a.sal / "Samples"
     print(f"{'bands (Hz)':<26}" + " ".join("%6.0f" % b for b in BANDS))
     allbad = []

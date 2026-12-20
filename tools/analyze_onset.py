@@ -7,7 +7,7 @@ levels, phases, frequencies, decays) multiplied by a swell 1 − e^{−t/τ}
 starting d seconds in. The best τ and d (least squares, with a free overall
 gain) are written out.
 
-    python3 -I tools/analyze_onset.py <Salamander dir> tools/salamander.json tools/salamander_onset.json
+    python3 -I tools/analyze_onset.py <recordings dir> tools/salamander.json tools/salamander_onset.json   # or iowa
 """
 import json
 import sys
@@ -17,6 +17,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analyze as A  # noqa: E402
+import piano_source  # noqa: E402
 
 TAUS = np.geomspace(0.15e-3, 25e-3, 36)
 DELAYS = np.arange(-0.5e-3, 6.01e-3, 0.25e-3)
@@ -24,15 +25,17 @@ LEN = 0.04
 
 
 def main():
-    root, model_path, out_path = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+    S = piano_source.open_source(sys.argv[1])
+    A.use(S)
+    model_path, out_path = sys.argv[2], sys.argv[3]
     model = json.load(open(model_path))
     sr = 48000
     t = np.arange(int(LEN * sr)) / sr
     out = {"keys": []}
     for key in model["keys"]:
         taus, delays, fits = [], [], []
-        for layer in range(16):
-            x, _ = A.load(root / "Samples" / f"{key['name']}v{layer + 1}.flac")
+        for layer in range(S.layers):
+            x, _ = S.load(key["key"], layer + 1)
             y = x[: len(t), 0]
             # the partials' sum (left mic) and its parts, without the swell
             parts = np.zeros_like(t)

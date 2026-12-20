@@ -1,4 +1,5 @@
-// Piano: a modal piano whose strings are measured from a real one.
+// Piano: a modal piano whose strings are measured from a real one (a choice of real ones: the
+// Salamander's Yamaha C5 and the Iowa MIS Steinway B, src/Instruments.h; the Salamander below).
 //
 // Each key is a bank of decaying sine partials. Everything about them comes
 // from measurements of the Salamander Grand Piano V3 recordings
@@ -652,7 +653,7 @@ struct Piano : Synth {
     hamUneven = b.add("hammer.uneven").name("Hammer Uneven").range(0, 100).def(0).unit("%").modulatable().group("Hammer Surface");
     // Which measured piano plays (src/Instruments.h; docs/MODEL.md, Other pianos). Append only: a
     // patch stores the index.
-    piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)"}).group("Tone");
+    piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)"}).group("Tone");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
     b.kitDefault("arp.envMode", 0);
@@ -1887,7 +1888,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     const auto& L = D.levels[pIdx];
     return 0.01f * (L[l0][mic] + (L[l0 + 1][mic] - L[l0][mic]) * lf);
   };
-  float gainDb = vm.gainDb + kTrimDb;
+  float gainDb = vm.gainDb + kTrimDb + D.levelDb;   // (the piano's level offset: 0 for the Salamander)
   // Key maps: the key's own level and hammer, read as it is struck
   const KeyMaps& keyMap = synth.maps;
   float mapDepth = ctx.get(synth.keysDepth) * 0.01f;

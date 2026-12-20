@@ -220,6 +220,33 @@ each. Run it after any change to the sound.
 | `restrike_felt.py` (piano-model only): the share of a ringing string kept by a new strike | medians −1.2…+0.3 dB on partials 1-6; the felt's take 0.0-0.6 dB (`kRestrikeFeltDb` 0.6) | — |
 | `prepared.py` (needs instrument-research beside this repo): *Measured Preparation* against Werner's 43 prepared notes, through the research's own analysis | class as recorded 35 of 43 (32 without the contact gains); lowest strong component within 2 % on 23; t20 against unprepared within ×2 on 38 (median ×1.04; by register 0.29 / 0.48 / 1.59 / 2.02 against 0.29 / 0.32 / 1.71 / 2.19); the pedal's late level +2.4 dB (+6.7 recorded). `--fits`: the research's fits, one object a key, 62 cents RMS median (37 for its own model) | class and t20 as recorded on most notes; the pedal short, as for a bare note |
 
+#### The other pianos
+
+Every measurement runs on another piano's recordings given to `--sal` (`tools/piano_source.py`
+knows the set; the renders then play that piano and take back its level offset). For the Steinway B
+(Iowa), `--sal ../instrument-research/audio/iowa_mis/piano`; a piano with fewer layers answers for
+each engine layer with its nearest measured one (MODEL.md, How a piano with fewer layers is
+stored). `mechanics.py` and `dampers.py` measure the Salamander's release, pedal and `harm*`
+recordings only (the Iowa piano borrows them). Today:
+
+| Measure | Steinway B (Iowa) | Note |
+|---|---|---|
+| `perceptual.py`: 30 keys × pp, mf, ff (engine layers 4, 10, 15) | median 11.8 %, mean 16.9 %, attack 15.0, early 8.4, sustain 12.7; bass 11.9, middle 8.7, C6 up 22.8 %; pp 14.8, mf 11.1, ff 9.6 (before calibrating the noise and attack and recording the strike: 13.2 / 23.3) | the yardstick is meaningless here: its layers are 122 % apart |
+| worst notes | pp D♯7-C8 50-100 %, pp F♯7 / A7 sustain 100 %+ (a note little above the room's noise), C8 at every layer 34-53 %, D♯6 pp 27 % | the top octave as on the Salamander (C6 up 22 %), its pp worse |
+| `compare.py` | 0.5–2.4 dB (all), 0.4–2.6 dB (first 0.5 s) | |
+| `levels.py` | −0.3 / −0.3 / −0.6 / −1.3 / −8.1 dB at 0.1 / 0.5 / 1 / 2 / 4 s | at 4 s the recordings' room and noise |
+| `groups.py` | within ~1.3 dB to 0.4 s; 13-24 −4.4 dB at 1.4 s | |
+| `ring.py` | −12…+9 dB at 0.3-0.6 s; 16-36 dB weak at 1-1.5 s, 38-67 dB at 2-3 s | the room's reverberation in the recordings: not played (MODEL.md) |
+| `balance.py` | 19.1 dB mean \|diff\| | bands away from the partials hold the room and its noise (~−63 dBFS), which the model leaves empty |
+| `fluctuation.py` | 3.2 dB against 3.4; L/R correlation 0.29 against 0.33 | |
+| `decay_by_velocity.py` | within 1 dB | |
+| `attack.py` | medians −0.7…+1.1 dB, 8 kHz −16 dB (the recordings' 44.1 kHz stops at 22 kHz; the strike's top), worst +22 dB at 62 Hz | |
+| `velocity.py` | even steps (C3 and C7 have a 0.5-dB wobble near velocity 80) | |
+| `between.py` | 4.0 / 5.6 / 9.1 / 22.6 dB at 0–40 ms / –150 ms / –400 ms / –1 s | from 0.15 s the room again |
+| `freestrings.py` | 47.5 dB weak (Salamander 29) | not a target (as on the Salamander) |
+| `stress.py` with `tone.piano=1`, balanced and overlap, and with `string.restrike=100` | 0 of 300 passages ringing | |
+| `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | the page is 7.1 MB (4.6 MB with one piano) |
+
 Also:
 
 - `partials.py --key K --layer L`: one note, partial by partial, recording |

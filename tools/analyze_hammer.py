@@ -30,7 +30,8 @@ import sys
 import numpy as np
 from scipy.optimize import least_squares
 
-REF = 12          # 0-based layer 13
+REF = 12          # 0-based layer 13 (a piano with fewer layers: its layer nearest the engine's 13)
+NL = 16           # the measured layers
 FC_RANGE = (300.0, 24000.0)
 
 
@@ -48,7 +49,7 @@ def fit_key(k):
     f, L = f[use], L[use]
     D = L - L[:, [REF]]
     vrel = 10 ** (D[:2].mean(0) / 20)
-    layers = [l for l in range(16) if l != REF]
+    layers = [l for l in range(NL) if l != REF]
 
     def resid(x):
         fc13, alpha = np.exp(x[0]), x[1]
@@ -76,7 +77,11 @@ def running_median(v, n):
 
 
 def main():
+    global REF, NL
     model = json.load(open(sys.argv[1]))
+    NL = model["layers"]
+    virtual = model.get("virtual", list(range(NL)))
+    REF = min(range(NL), key=lambda i: abs(virtual[i] - 12))
     fits = [r for r in (fit_key(k) for k in model["keys"]) if r]
     alpha = running_median(np.array([r["alpha"] for r in fits]), 5)
     lfc = running_median(np.log([r["fc13"] for r in fits]), 3)
@@ -87,7 +92,7 @@ def main():
         out.append({"key": r["key"], "fc": fc.round(1).tolist(), "alpha": float(a), "fc13": float(np.exp(lf)),
                     "fit_alpha": r["alpha"], "fit_fc13": r["fc13"], "rms_flat": r["rms_flat"], "rms_model": r["rms_model"]})
         print(f"{r['key']:3d}: corner at layer 13 {np.exp(lf):6.0f} Hz (fit {r['fc13']:6.0f}), α {a:.2f} (fit {r['alpha']:.2f}); "
-              f"layers 1/16 {fc[0]:6.0f} / {fc[15]:6.0f} Hz; explains {100 * (1 - r['rms_model'] ** 2 / r['rms_flat'] ** 2):.0f} %")
+              f"softest/loudest layer {fc[0]:6.0f} / {fc[-1]:6.0f} Hz; explains {100 * (1 - r['rms_model'] ** 2 / r['rms_flat'] ** 2):.0f} %")
     json.dump({"keys": out}, open(sys.argv[2], "w"), indent=1)
 
 

@@ -3,7 +3,9 @@
 Every script takes the same options:
 
     --render PATH   the render tool (default build/piano_render)
-    --sal DIR       the Salamander Grand Piano V3 checkout (default $PIANO_SAL or ../salamander)
+    --sal DIR       the recordings: the Salamander Grand Piano V3 checkout (default $PIANO_SAL or
+                    ../salamander), or another piano's (tools/piano_source.py: the Iowa piano's is
+                    instrument-research's audio/iowa_mis/piano), which then is the piano measured
 
 and is run from the repo root: python3 -I tools/measure/<script>.py [options]
 """
@@ -24,6 +26,35 @@ sys.path.insert(0, str(TOOLS))
 
 import analyze as A  # noqa: E402,F401  (re-exported for the scripts)
 import compare as C  # noqa: E402,F401
+import piano_source  # noqa: E402
+
+# The piano measured: set from --sal (args). Its renders play it (the Piano choice) and take back
+# its level offset (the header's levelDb), so they compare with its recordings.
+SRC = None
+PIANO_PARAMS = {}
+LEVEL_DB = 0.0
+HUM = 50
+SOURCES = {}
+
+
+def use(sal):
+    """Measure the piano whose recordings are at `sal`."""
+    global SRC, PIANO_PARAMS, LEVEL_DB, HUM
+    SRC = source(sal)
+    HUM = SRC.hum
+    A.use(SRC)
+    if SRC.name == "salamander":
+        PIANO_PARAMS, LEVEL_DB = {}, 0.0
+    else:
+        PIANO_PARAMS = {"tone.piano": piano_source.PIANOS.index(SRC.name)}
+        LEVEL_DB = json.load(open(TOOLS / f"{SRC.name}.json")).get("level_db", 0.0)
+
+
+def source(sal):
+    key = str(sal)
+    if key not in SOURCES:
+        SOURCES[key] = piano_source.open_source(sal)
+    return SOURCES[key]
 
 TMP = Path(tempfile.gettempdir()) / "piano-measure"
 TMP.mkdir(exist_ok=True)
@@ -38,19 +69,20 @@ def args(description, extra=None):
         extra(p)
     a = p.parse_args()
     a.sal = Path(a.sal)
+    use(a.sal)
     return a
 
 
 def model():
     """The measurements, by key."""
-    return {k["key"]: k for k in json.load(open(TOOLS / "salamander.json"))["keys"]}
+    return {k["key"]: k for k in json.load(open(TOOLS / f"{SRC.name if SRC else 'salamander'}.json"))["keys"]}
 
 
 def render(tool, events, length, params=None, onset=False, trim=True):
     """Render a scenario; returns stereo samples (and the sample rate). With onset, the start
     is aligned to the attack like the recordings (compare.load_rec); with trim, the engine's
     −10 dB headroom is undone so levels compare with the recordings'."""
-    p = {"space.room": 0}
+    p = {"space.room": 0, **PIANO_PARAMS}
     p.update(params or {})
     sc = {"patch": "init", "params": p, "length": length, "events": events}
     js, wav = TMP / "s.json", TMP / "s.wav"
@@ -61,7 +93,7 @@ def render(tool, events, length, params=None, onset=False, trim=True):
         m = y.mean(1)
         on = max(0, int(np.argmax(np.abs(m) > np.abs(m).max() * 0.05)) - int(0.002 * sr))
         y = y[on:]
-    return (y * 10 ** 0.5 if trim else y), sr
+    return (y * 10 ** ((10 - LEVEL_DB) / 20) if trim else y), sr
 
 
 def note(tool, key, vel, length, params=None):
@@ -71,14 +103,40 @@ def note(tool, key, vel, length, params=None):
     return render(tool, [{"t": 0, "on": key, "vel": vel}], length, p, onset=True)[0]
 
 
+# Layers are numbered as the Salamander's, 1-16: the engine's layers. A piano measured at fewer
+# layers (the Iowa piano: pp, mf, ff at engine layers 4, 10, 15) answers for a layer with the
+# measured one nearest it, recording and render alike, so every script runs on it unchanged.
+
+def measured(layer):
+    """The piano's own measured layer (1-based) that stands for engine layer `layer`."""
+    if SRC is None or SRC.layers == 16:
+        return layer
+    return 1 + min(range(SRC.layers), key=lambda i: abs(SRC.virtual[i] - (layer - 1)))
+
+
+def engine_layer(m):
+    """The engine layer (1-based) where the piano's measured layer m (1-based) sits."""
+    return m if SRC is None or SRC.layers == 16 else SRC.virtual[m - 1] + 1
+
+
 def layer_vel(layer):
-    """The MIDI velocity in the middle of a recorded layer (1-based)."""
-    lo, hi = C.VEL_RANGES[layer - 1]
+    """The MIDI velocity in the middle of a recorded layer (1-based): for a piano with fewer
+    layers, of the measured layer standing for it."""
+    lo, hi = C.VEL_RANGES[engine_layer(measured(layer)) - 1]
     return (lo + hi) // 2
 
 
+def layers(salamander_layers):
+    """The layers to measure: the Salamander's as given; a piano with fewer, each of its own once."""
+    if SRC is None or SRC.layers == 16:
+        return list(salamander_layers)
+    return [engine_layer(m) for m in range(1, SRC.layers + 1)]
+
+
 def recording(sal, key, layer):
-    return C.load_rec(sal, key, layer)[0]
+    src = source(sal)
+    return src.load(key, layer if src.layers == 16 else
+                    1 + min(range(src.layers), key=lambda i: abs(src.virtual[i] - (layer - 1))))[0]
 
 
 def env_power(x, sr, f, window, tmax):

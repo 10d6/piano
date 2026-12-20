@@ -27,14 +27,15 @@ def main():
     warnings.simplefilter("ignore")
     a = M.args(__doc__)
     mdl = M.model()
-    tot = {v: [] for v in LAYERS}
+    tot = {v: [] for v in M.layers(LAYERS)}
     for key in KEYS:
         k = mdl[key]
-        for v in LAYERS:
-            x, sr = M.A.load(a.sal / "Samples" / f"{k['name']}v{v}.flac")
+        for v in tot:
+            x, sr = M.recording(a.sal, key, v), 48000
+            mv = M.measured(v) - 1    # the measured layer it is (the same as v - 1 on the Salamander)
             errs = []
             for p in k["partials"][:3]:
-                sh = M.A.shape_at(p, v - 1)
+                sh = M.A.shape_at(p, mv)
                 for ch in (0, 1):
                     t, z = M.A.envelope(x[:, ch], sr, p["f"], max(k["window"], 0.02), tmax=3.0)
                     pw = np.abs(z) ** 2
@@ -44,7 +45,7 @@ def main():
                             errs.append(np.nan)
                             continue
                         rec = 10 * np.log10(pw[i0:i1].mean() + 1e-20)
-                        mdl_db = 10 * np.log10(np.mean(M.A.partial_env(p, v - 1, ch, t[i0:i1]) ** 2))
+                        mdl_db = 10 * np.log10(np.mean(M.A.partial_env(p, mv, ch, t[i0:i1]) ** 2))
                         errs.append(mdl_db - rec if rec > -95 else np.nan)
             tot[v].append(np.nanmedian(np.array(errs).reshape(-1, len(CENTRES)), 0))
     print("stored − recording (dB) at " + " / ".join(f"{c:g}" for c in CENTRES) + " s")

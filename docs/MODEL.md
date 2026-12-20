@@ -10,6 +10,10 @@ checked against the real piano.
 - [The approach](#the-approach)
   - [The data pipeline](#the-data-pipeline)
 - [The recordings](#the-recordings)
+- [Other pianos](#other-pianos)
+  - [The Steinway B (Iowa)](#the-steinway-b-iowa)
+  - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
+  - [Adding a piano](#adding-a-piano)
 - [The measured piano](#the-measured-piano)
   - [The partials](#the-partials)
   - [The strike](#the-strike)
@@ -148,6 +152,108 @@ Things to know about these recordings:
   recording, and `tools/measure/neighbour.py` shows a real neighbouring key's recording, played
   at its pitch, is as far (24.6 %). So the interpolation has nothing left to learn from the
   neighbours, and this is not listed as a gap (docs/TESTING.md).
+
+## Other pianos
+
+The engine plays any of several measured pianos (**Piano**, `tone.piano`, in Tone): each is a
+real instrument measured from its own recordings by the same pipeline, and every control, the
+creative additions included, works the same on each. The Salamander's Yamaha C5 is the default
+and stays bit-identical to the single-piano engine. The rest of this document describes the
+Salamander; this section says what differs for the others.
+
+Each piano's tables are generated into their own headers (`src/PianoData.h` and
+`src/PianoStrike.h` for the Salamander, `src/<Name>Data.h` and `src/<Name>Strike.h` for the
+others), in a namespace of their own, with the shapes `src/PianoCommon.h` declares: 30 keys, 16
+layers, the same noise bands. The strike header ends with the piano's `Instrument`, pointers to all
+of its tables, and `src/Instruments.h` lists them in the order of the Piano choice. The engine reads
+every measured table through the Instrument it is playing: the synth through `Piano::inst` (read
+once per host block in `processEvents`; a change rebuilds the free strings' bank), a voice through
+its own `vd`, taken at each strike. So notes already ringing keep their piano when the choice
+changes, and a restrike on the other piano doesn't fold the old vibration into the new piano's
+modes (Restrike: its components go on as they are).
+
+What the tools read is the same per piano: `tools/<piano>.json` and its `<piano>_*.json`,
+`<piano>_strike.npz`. The recordings are opened through `tools/piano_source.py`, which knows each
+set's layout (keys, layers, file names, sample rate, mains hum), so every analysis and measurement
+takes either set's directory where it took the Salamander's (`--sal` for `tools/measure/`).
+
+### The Steinway B (Iowa)
+
+The **University of Iowa Musical Instrument Samples** piano: a Steinway & Sons model B, recorded in
+November 2001 in a teaching studio (not anechoic) through two Neumann KM 84s 8 inches above the bass
+and treble strings, 16-bit / 44.1 kHz, one note per file at **pp, mf and ff**, every key. It has no
+formal licence: the University describes the samples as freely available for any project without
+restrictions (10d6/instrument-research's `LICENSES.md` advises written confirmation before a
+commercial release). instrument-research keeps the files (`audio/iowa_mis/piano`) and an audit of
+their names (`data/struck_string_measurements/piano_iowa_notes.csv`, KB §10.1): ten files sound
+another key than their name says, and `piano_source.Iowa` reads each key from the file that sounds
+it.
+
+- **Keys.** The same 30 keys as the Salamander's. Where a dynamic has no recording of one, its
+  nearest recorded neighbour is transposed by resampling (`Iowa.SUBSTITUTES`): A0 at every dynamic
+  (from B♭0, or B0 at mf), C1 at pp (from C♯1), C8 at mf (from B7). Their decays are those of the
+  neighbour's strings, 6 % faster or slower per semitone.
+- **Alignment.** The soft takes stand only about 20 dB over the room's noise, which crossed 5 % of
+  a pp note's peak up to 0.3 s before the note: the attack is found from where a 1 ms RMS first
+  passes 30 % of its peak, back to where it was last under 5 % of its peak or 3× the noise before it
+  (`Iowa.trim`). With the Salamander's rule, the pp layer was first measured on the room's noise.
+- **Resampled** to 48 kHz on reading, so every tool sees what it saw before; the hum is 60 Hz.
+- **No release, pedal or damper recordings**: it borrows the Salamander's mechanical noises and
+  damper measurements (`mech_from` in `tools/iowa.json`), and the simulated hammer surface
+  (`surface_from`: Edge, Weight and Core aren't measured on either piano).
+- **The body's ring.** In a reverberant room, what lies between a soft note's partials is mostly the
+  room: measured per layer, pp A4's ring came out as loud as the note and pp C8's 20 dB louder. The
+  soundboard answers in proportion to the strike, so the softer layers take the loudest layer's
+  ring, moved by their partials' level (`analyze_body.py`, for a piano with fewer layers). Bands
+  that fade slower than 5 dB/s (the room's reverberation, the noise) are left out as on the
+  Salamander, so the recordings' long reverberant tail isn't played: Space adds a room.
+- **Level.** The recordings are quieter (ff peaks near −18 dBFS); `levelDb` (8.05 dB,
+  `tools/level_piano.py`) makes the measured keys together as loud at ff as the Salamander's at the
+  same engine layer. Each key keeps its own balance: the Iowa microphones sat over the bass and the
+  treble strings, so its A1 is about 6 dB quieter than the Salamander's and its C5 7 dB louder.
+
+How close it is (`tools/measure/perceptual.py --sal <iowa>`, every measured key at pp, mf and ff):
+median **11.8 %** (bass 11.9, middle 8.7, C6 up 22.8; pp 14.8, mf 11.1, ff 9.6), against 13.2 %
+before calibrating the noise and attack and recording the strike. The Salamander, measured at four
+of its sixteen layers, is 8.5 % (bass 8.7, middle 4.9, treble 22). The weakest: the top octave's pp
+(D♯7-C8, 50-100 %), where a note stands little above the room's noise; the docs/TESTING.md table
+has the rest.
+
+### How a piano with fewer layers is stored
+
+The engine keeps 16 layers per key for every piano, so the velocity map, the decay shapes'
+soft/medium/loud groups (layers 3, 9, 14), the hammer's corner, the strike's shelf and every control
+that reads a layer work unchanged. A piano measured at fewer is measured at its own layers
+(`analyze.py` and the rest read `S.layers` recordings, `analyze.use(S)` sets the groups: for the Iowa
+piano pp, mf and ff are the soft, medium and loud shapes), and `make_header.py` spreads them over the
+16 (`spread`, `spread_piano`): each measured layer sits at its engine layer (`virtual` in the JSON:
+pp 3, mf 9, ff 14, the shape groups' own layers), levels, modes' levels, the swell's times, the
+noise's and the body's band levels and the strike's shelf and gains are interpolated between them
+(the hammer's corner in log frequency), phases come from the nearer one, and below pp and above ff
+the end layer holds. So between the dynamics the tone changes smoothly, and the softest and loudest
+notes are as recorded: no softer or louder strike than pp and ff is made up (below pp the velocity
+map's own 6 dB takes the level down, as on the Salamander below its softest layer). Modes were first
+taken whole from the nearer measured layer, as for a layer a fit leaves out; but their mix then
+jumped halfway between two (C3's loudness fell 1 dB from velocity 80 to 90): their levels are
+interpolated like the partial's.
+
+The measurement tools number layers as the engine does (1-16). A piano with fewer answers for each
+with the measured layer nearest it, recording and render alike (`common.measured`), so every script
+runs on it unchanged; `common.layers` gives its own once each (the Iowa piano's: 4, 10, 15).
+
+### Adding a piano
+
+1. Teach `tools/piano_source.py` the set: its keys (30, near every minor third A0-C8), its layers
+   and their engine layers (`virtual`), the soft/medium/loud groups, its hum, how to find each
+   file, and any key to substitute. Add it to `PIANOS`.
+2. Run the pipeline (README, Measurement data) with its directory and `tools/<name>.json`, then
+   `tools/level_piano.py tools/<name>.json` before `make_header.py tools/<name>.json
+   src/<Name>Data.h`.
+3. Include `<Name>Strike.h` in `src/Instruments.h`, append its Instrument to `kInstruments` (and
+   `kMaxModes`), and append its name to the Piano choice in `Synth.cpp` (append only: patches store
+   the index).
+4. A render test (`tests/<name>.json`), the numbers in docs/TESTING.md, the attribution and
+   licence in README. Check the licence first: it mustn't restrict the piano's further than CC BY.
 
 ## The measured piano
 
@@ -1838,6 +1944,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
+| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa) (Other pianos, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

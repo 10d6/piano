@@ -40,6 +40,7 @@ constexpr float kNoiseBandLow[kNoiseBands] = {31.25f, 62.50f, 125.00f, 250.00f, 
 // One measured piano: every table the engine reads, as its generated header holds them.
 struct Instrument {
   const char* name;
+  float levelDb;                                          // added to every level: the piano's recordings against the Salamander's
   const float* layerVel;                                  // [kLayers] MIDI velocity at the middle of each layer
   const Key* keys;                                        // [kKeys]
   int nPartials;

@@ -35,10 +35,23 @@ from CI at milestones.
   reference. Keep them, README and `tools/measure/README.md` current with every
   change to the model or the tests: a PR that changes the sound updates the
   numbers it changes.
-- `src/PianoData.h` and `src/PianoStrike.h` are generated (`tools/make_header.py`); never edit
-  them by hand. The measurements are `tools/salamander*.json`; README has the
-  pipeline. The Salamander recordings are CC BY 3.0: keep the attribution in
+- `src/PianoData.h` and `src/PianoStrike.h` (and `src/IowaData.h`, `src/IowaStrike.h`) are generated
+  (`tools/make_header.py`); never edit them by hand. The measurements are `tools/salamander*.json`
+  (`tools/iowa*.json`); README has the pipeline. The Salamander recordings are CC BY 3.0: keep the attribution in
   README and in the plugin/release notes.
+- **Several pianos** (`tone.piano`; docs/MODEL.md, Other pianos): the Salamander (default) and the
+  Steinway B (Iowa MIS, pp/mf/ff, no formal licence: "without restrictions"; keep its credit in
+  README). The engine reads every measured table through a `piano_data::Instrument`
+  (`src/PianoCommon.h`, `src/Instruments.h`): the synth's `inst` (per host block), each voice's `vd`
+  (per strike). The Salamander must stay bit-identical (`cmp`); its committed headers were converted
+  from the single-piano ones, not regenerated: regenerating moves 4 lines of `noiseLevels` (the
+  solver differs by scipy version). Tools open recordings through `tools/piano_source.py` and take
+  either set's directory (`--sal` too); a piano with fewer layers is measured at its own and spread
+  over the engine's 16 by `make_header.py` (`virtual`), and the measurement scripts number layers as
+  the engine does (`common.measured`). Iowa's soft takes sit ~20 dB over a reverberant room: align
+  with `Iowa.trim`, and its body ring at pp/mf follows ff's (`analyze_body.py`). Its level offset
+  (`level_db`, `tools/level_piano.py`) is taken back by the tools. A new piano: MODEL.md, Adding a
+  piano; its licence mustn't add conditions beyond CC BY.
 - **Work against the perceptual distance** (`tools/measure/perceptual.py`, docs/TESTING.md):
   it agrees with the owner's ears on 7 of 8 fixes in the history and with two blind listening
   tests (rank correlation −0.59; −0.78 for the recorded strike). Use it on a branch instead of asking the owner to listen;

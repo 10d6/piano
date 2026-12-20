@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Measure the Salamander Grand Piano V3 recordings and write the model data.
+"""Measure a piano's recordings and write the model data (the Salamander Grand Piano V3's, or
+another set tools/piano_source.py knows).
 
 For every sampled key (minor thirds from A0) this measures, from the
 recordings themselves:
@@ -14,12 +15,12 @@ recordings themselves:
     is a cluster of the unison's strings, the cluster's components (clusters);
   - for each partial: its first burst above the decay line (x0, s0), and the
     decay shape separately for soft, medium and loud strikes;
-  - for each of the 16 velocity layers and each microphone: every partial's
-    starting level and phase.
+  - for each velocity layer (the Salamander's 16; the Iowa piano's pp, mf and ff) and each
+    microphone: every partial's starting level and phase.
 
 docs/MODEL.md describes the methods.
 
-    python3 -I tools/analyze.py <Salamander dir> <out.json>
+    python3 -I tools/analyze.py <recordings dir> <out.json>      # tools/salamander.json, tools/iowa.json
 
 The JSON is turned into src/PianoData.h by tools/make_header.py.
 """
@@ -29,6 +30,9 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import piano_source  # noqa: E402
 
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 LAYERS = 16
@@ -256,15 +260,25 @@ def hinge_fit(t, e):
 
 
 # velocity layers (1-based) pooled for the soft, medium and loud decay shapes, and where each
-# group sits (0-based layer) for interpolating between them
+# group sits (0-based engine layer) for interpolating between them
 DECAY_GROUPS = [(2, 4, 6), (8, 10, 12), (14, 15, 16)]
-GROUP_CENTERS = [3.0, 9.0, 14.0]
+GROUP_CENTERS = piano_source.GROUP_CENTERS
+VIRTUAL = list(range(16))   # each measured layer's engine layer (0-based)
+HUM = 50                    # the recordings' mains hum (Hz)
+
+
+def use(S):
+    """Measure the recording set S (tools/piano_source.py): its layers and decay groups. The
+    Salamander's are the defaults, so a tool that doesn't call this measures it as before."""
+    global LAYERS, DECAY_GROUPS, VIRTUAL, HUM
+    LAYERS, DECAY_GROUPS, VIRTUAL, HUM = S.layers, S.decay_groups, list(S.virtual), S.hum
 
 
 def shape_at(p, layer):
-    """The decay shape (s1, s2, drop, x0, s0) for a 0-based layer position, interpolated between the
-    soft, medium and loud groups; the engine does the same."""
+    """The decay shape (s1, s2, drop, x0, s0) for a measured layer (0-based), interpolated between
+    the soft, medium and loud groups at its engine layer; the engine does the same."""
     shapes = p.get("shapes") or [p] * 3
+    layer = VIRTUAL[layer]
     c = GROUP_CENTERS
     if layer <= c[0]:
         i, w = 0, 0.0
@@ -365,15 +379,16 @@ def beat_of(t, resid):
     return f, ptp
 
 
-def analyze_key(root, k):
+def analyze_key(S, k):
     name = note_name(k)
     f0n = 440 * 2 ** ((k - 69) / 12)
-    layers = [load(root / "Samples" / f"{name}v{v}.flac") for v in range(1, LAYERS + 1)]
+    layers = [S.load(k, v) for v in range(1, LAYERS + 1)]
     sr = layers[0][1]
 
-    # f0 and B from the loudest four layers, summed
-    L = min(len(x) for x, _ in layers[-4:])
-    mono_loud = sum(x[:L].mean(1) for x, _ in layers[-4:])
+    # f0 and B from the loudest layers (the Salamander's four), summed
+    loud = [layers[v - 1] for v in S.loud_layers]
+    L = min(len(x) for x, _ in loud)
+    mono_loud = sum(x[:L].mean(1) for x, _ in loud)
     f0, B, found = spectrum_peaks(mono_loud, sr, f0n, k)
     cents = 1200 * np.log2(f0 / f0n)
 
@@ -487,12 +502,13 @@ def analyze_key(root, k):
             lv = [[v + cl[p["n"]]["gain_db"] for v in mics] for mics in lv]   # the whole cluster's power
         p["levels"] = lv            # [layer][mic] dB of the decay line at the strike (the transient adds x0 dB on top)
         p["phases"] = ph            # [layer][mic] phase at the strike (rad), cosine reference
-        p["phase"] = float(np.angle(np.mean(np.exp(1j * (np.array(ph)[8:, 1] - np.array(ph)[8:, 0])))))
+        p["phase"] = float(np.angle(np.mean(np.exp(1j * (np.array(ph)[S.phase_from - 1:, 1] - np.array(ph)[S.phase_from - 1:, 0])))))
     return result
 
 
 def main():
-    root = Path(sys.argv[1])
+    S = piano_source.open_source(sys.argv[1])
+    use(S)
     out = Path(sys.argv[2])
     if len(sys.argv) > 3 and sys.argv[3] == "--merge":
         # combine runs over parts of the key list into one file:
@@ -502,13 +518,15 @@ def main():
         merged["keys"] = sorted((k for p in parts for k in p["keys"]), key=lambda k: k["key"])
         out.write_text(json.dumps(merged))
         return
-    keys = sampled_keys()
+    keys = S.keys()
     if len(sys.argv) > 3:
         keys = [int(a) for a in sys.argv[3].split(",")]
-    data = {"source": "Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0)", "layers": LAYERS,
-            "velRanges": VEL_RANGES, "keys": []}
+    data = {"source": S.source, "layers": LAYERS, "velRanges": VEL_RANGES, "keys": []}
+    if S.layers != 16:   # measured at fewer layers: tools/make_header.py spreads them over the engine's 16
+        data["virtual"] = list(S.virtual)
+        data["mech_from"] = "salamander"   # no release, pedal or damper recordings of its own
     for k in keys:
-        r = analyze_key(root, k)
+        r = analyze_key(S, k)
         print(f"{r['name']:4s} f0 {r['f0']:8.2f} Hz  {r['cents']:+6.1f} c  B {r['B']:.2e}  partials {len(r['partials'])}",
               flush=True)
         data["keys"].append(r)
