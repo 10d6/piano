@@ -1,0 +1,17 @@
+// The measured pianos the engine can play (the Piano choice, tone.piano). Each one's tables are
+// generated into src/<Name>Data.h and src/<Name>Strike.h by tools/make_header.py, the strike
+// header ending with its Instrument. Hand-written: a new piano is a line here and a choice in
+// Synth.cpp's defineParams (append only: patches store the choice's index).
+#pragma once
+
+#include "PianoStrike.h"
+#include "IowaStrike.h"
+
+namespace piano_data {
+
+constexpr const Instrument* kInstruments[] = {&salamander::instrument, &iowa::instrument};
+constexpr int kInstrumentCount = sizeof(kInstruments) / sizeof(kInstruments[0]);
+// the most modes any piano has (Restrike's slots, Piano::modeSlot)
+constexpr int kMaxModes = salamander::kModes > iowa::kModes ? salamander::kModes : iowa::kModes;
+
+}  // namespace piano_data

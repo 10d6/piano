@@ -84,14 +84,14 @@ def threshold_db(f):
 
 
 def dehum(x, sr):
-    """Notch out 50 Hz and its harmonics (to 2 kHz), ±1.2 Hz."""
+    """Notch out the mains hum (the Salamander's 50 Hz, the Iowa piano's 60) and its harmonics (to 2 kHz), ±1.2 Hz."""
     n = len(x)
     N = 2 * n                       # zero-padded: the notches' long ringing mustn't wrap round
     X = np.fft.rfft(x, N, axis=0)   # and carry the attack into the end of the clip
     f = np.fft.rfftfreq(N, 1 / sr)
     m = np.zeros(len(f), bool)
-    for k in range(1, 41):
-        m |= np.abs(f - 50.0 * k) < 1.2
+    for k in range(1, 2000 // M.HUM + 1):
+        m |= np.abs(f - M.HUM * k) < 1.2
     X[m] = 0
     return np.fft.irfft(X, N, axis=0)[:n]
 
@@ -130,14 +130,14 @@ def recording_floor(sal):
     whose notes have died away by then. A listener hears it under every recorded note."""
     global FLOOR
     if FLOOR is None:
-        cache = M.TMP / "perc_floor.npy"
+        cache = M.TMP / f"perc_floor{'' if M.SRC.name == 'salamander' else '_' + M.SRC.name}.npy"
         if cache.exists():
             FLOOR = np.load(cache)
         else:
             ps = []
             for key in (105, 108):
                 for layer in (1, 2):
-                    x, sr = M.C.load_rec(Path(sal), key, layer)
+                    x, sr = M.source(sal).load(key, layer)
                     ps.append(np.median(band_powers(x[-int(0.4 * sr):], sr, 0.4), axis=1))
             FLOOR = np.median(np.array(ps), axis=0)          # (2, bands)
             np.save(cache, FLOOR)
@@ -181,7 +181,7 @@ def distance(Nr, Nm):
 # --- recordings and renders -------------------------------------------------------------------
 
 def rec_loudness(sal, key, layer):
-    cache = M.TMP / f"perc_rec_{key}_{layer}.npy"
+    cache = M.TMP / f"perc_rec_{'' if M.SRC.name == 'salamander' else M.SRC.name + '_'}{key}_{layer}.npy"
     if cache.exists():
         return np.load(cache)
     x = M.recording(sal, key, layer)
@@ -203,7 +203,7 @@ def known_params(tool):
 
 def render_note(tool, key, layer, params=None):
     vel = M.layer_vel(layer)
-    p = {"space.room": 0, "play.velmap": 1}
+    p = {"space.room": 0, "play.velmap": 1, **M.PIANO_PARAMS}
     p.update(params or {})
     p = {k: v for k, v in p.items() if k in known_params(tool)}
     sc = {"patch": "init", "params": p, "length": 3.3, "events": [{"t": 0, "on": key, "vel": vel}]}
@@ -222,7 +222,7 @@ def render_note(tool, key, layer, params=None):
                 pass
     m = y.mean(1)
     on = max(0, int(np.argmax(np.abs(m) > np.abs(m).max() * 0.05)) - int(0.002 * sr))
-    return y[on:] * 10 ** 0.5        # undo the engine's −10 dB headroom
+    return y[on:] * 10 ** ((10 - M.LEVEL_DB) / 20)   # undo the engine's −10 dB headroom (and the piano's offset)
 
 
 def case(job):
@@ -231,7 +231,11 @@ def case(job):
     r = distance(Nr, loudness(render_note(tool, key, layer, params), floor=recording_floor(sal)))
     r.update(key=key, layer=layer)
     if yard:
-        other = layer + 1 if layer < 16 else layer - 1
+        if M.SRC.layers == 16:
+            other = layer + 1 if layer < 16 else layer - 1
+        else:   # the neighbouring measured layer
+            m = M.measured(layer)
+            other = M.engine_layer(m + 1 if m < M.SRC.layers else m - 1)
         r["yardstick"] = distance(Nr, rec_loudness(sal, key, other))["score"]
     return r
 
@@ -275,7 +279,7 @@ def main():
         print(summary(B_, "B: "))
         return
     keys = [int(k) for k in a.keys.split(",")]
-    layers = [int(v) for v in a.layers.split(",")]
+    layers = [int(v) for v in a.layers.split(",")] if a.layers != ",".join(map(str, DEFAULT_LAYERS)) else M.layers(DEFAULT_LAYERS)
     rows = run(a.render, a.sal, keys, layers, not a.no_yardstick, json.loads(a.params))
     print(f"{'note':5s}{'layer':>6s}  {'score':>6s} {'attack':>7s} {'early':>6s} {'sust':>6s}  {'yard':>5s}   "
           f"signed, early: low / mid / high")

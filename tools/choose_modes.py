@@ -9,7 +9,7 @@ both, and compares their perceptual distance (tools/measure/perceptual.py). A ke
 description is nearer by more than 0.5 points keeps it (`modes_off` in salamander.json, which
 make_header.py honours). Run after the noise calibration; then make_header.py and build again.
 
-    python3 -I tools/choose_modes.py <Salamander dir> build/piano_render tools/salamander.json
+    python3 -I tools/choose_modes.py <recordings dir> build/piano_render tools/salamander.json   # or iowa
 """
 import json
 import os
@@ -36,7 +36,8 @@ def legacy_build(json_path):
         src = M.REPO / item
         (shutil.copytree if src.is_dir() else shutil.copy)(src, repo / item)
     (repo / "synthkit").symlink_to(M.REPO / "synthkit")
-    subprocess.run([sys.executable, "-I", str(HERE / "make_header.py"), str(json_path), str(repo / "src" / "PianoData.h")],
+    header = "PianoData.h" if json_path.stem == "salamander" else json_path.stem.capitalize() + "Data.h"
+    subprocess.run([sys.executable, "-I", str(HERE / "make_header.py"), str(json_path), str(repo / "src" / header)],
                    check=True, capture_output=True, env={**os.environ, "NO_MODES": "1"})
     subprocess.run(["cmake", "-S", str(repo), "-B", str(repo / "build"), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"],
                    check=True, capture_output=True)
@@ -46,11 +47,13 @@ def legacy_build(json_path):
 
 def main():
     sal, tool, path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    M.use(sal)
     data = json.load(open(path))
     keys = [k["key"] for k in data["keys"]]
     old = legacy_build(path)
-    with_modes = P.run(tool, sal, keys, P.DEFAULT_LAYERS, yard=False)
-    without = P.run(old, sal, keys, P.DEFAULT_LAYERS, yard=False)
+    layers = M.layers(P.DEFAULT_LAYERS)
+    with_modes = P.run(tool, sal, keys, layers, yard=False)
+    without = P.run(old, sal, keys, layers, yard=False)
     print(f"{'key':5s} {'modes':>6s} {'older':>6s}")
     for k in data["keys"]:
         a = np.mean([r["score"] for r in with_modes if r["key"] == k["key"]])

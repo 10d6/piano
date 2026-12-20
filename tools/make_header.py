@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Turn the measurements into src/PianoData.h: tools/salamander.json (analyze.py) and, next to
-it, salamander_noise.json (with calibrate_noise.py's corrections), salamander_onset.json,
-salamander_body.json, salamander_mech.json, salamander_surface.json and salamander_dampers.json. Also solves the noise bands' gains against the
+"""Turn one piano's measurements into its headers: tools/<piano>.json (analyze.py) and, next to
+it, <piano>_noise.json (with calibrate_noise.py's corrections), <piano>_onset.json,
+<piano>_body.json, <piano>_mech.json, <piano>_surface.json and <piano>_dampers.json. Also solves the noise bands' gains against the
 engine's own band filters (band_matrix, solve_gains), which must match Synth.cpp's.
 
-    python3 -I tools/make_header.py tools/salamander.json src/PianoData.h
+    python3 -I tools/make_header.py tools/salamander.json src/PianoData.h     # and src/PianoStrike.h
+    python3 -I tools/make_header.py tools/iowa.json src/IowaData.h            # and src/IowaStrike.h
+
+The tables go into namespace piano_data::<piano> (the JSON's file name), in the shapes that
+src/PianoCommon.h declares, and the strike header ends with the piano's Instrument, which
+src/Instruments.h lists. A piano whose JSON has "mech_from": "<other>" has no mechanical noises
+or damper measurements of its own and borrows the other piano's.
 """
 import json
 import math
@@ -267,9 +273,95 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None):
     return first, len(rows_m) - first, dch, dev
 
 
+def spread(vals, virtual, mode="interp", fill=None):
+    """A list over a piano's measured layers spread over the engine's 16 (src/PianoCommon.h). Each
+    measured layer sits at its engine layer (virtual); between two, "interp" interpolates linearly
+    (levels in dB, times), "nearest" takes the nearer one (phases, errors); outside them the end
+    one holds. "place" puts each at its engine layer and `fill` elsewhere (the modes: the engine's
+    layers between take the nearest fitted layer's modes, moved by the partial's level, as for any
+    layer a fit left out: emit_modes)."""
+    import numpy as np
+    vals = list(vals)
+    out = []
+    for j in range(16):
+        if mode == "place":
+            out.append(vals[virtual.index(j)] if j in virtual else fill)
+            continue
+        if j <= virtual[0]:
+            out.append(vals[0])
+            continue
+        if j >= virtual[-1]:
+            out.append(vals[-1])
+            continue
+        i = max(i for i in range(len(virtual)) if virtual[i] <= j)
+        if virtual[i] == j or mode == "nearest":
+            out.append(vals[i] if j - virtual[i] <= virtual[i + 1] - j else vals[i + 1])
+            continue
+        w = (j - virtual[i]) / (virtual[i + 1] - virtual[i])
+        a, b = np.asarray(vals[i], float), np.asarray(vals[i + 1], float)
+        out.append(((1 - w) * a + w * b).tolist())
+    return out
+
+
+def spread_piano(d, virtual):
+    """Every per-layer measurement of a piano measured at fewer layers, spread over the 16."""
+    for k in d["keys"]:
+        if k.get("attack_adjust"):
+            k["attack_adjust"] = spread(k["attack_adjust"], virtual)
+        for p in k["partials"]:
+            lvm = p["levels"]                     # per measured layer
+            p["levels"] = spread(p["levels"], virtual)
+            if p.get("phases"):
+                p["phases"] = spread(p["phases"], virtual, "nearest")
+            if p.get("modes"):
+                # A measured layer the fit left out takes its nearest fitted one's modes, moved by the
+                # partial's level (as emit_modes does); then every mode's level is interpolated between
+                # the measured layers like the partial's. (Taking the nearest measured layer's modes
+                # instead, the mix of modes jumped halfway between two: C3's loudness fell 1 dB from
+                # velocity 80 to 90.)
+                fitted = p.get("fit_layers") or list(range(len(virtual)))
+                for m in p["modes"]:
+                    lv = []
+                    for i in range(len(virtual)):
+                        src = i if i in fitted else min(fitted, key=lambda u: abs(u - i))
+                        lv.append([m["levels"][src][c] + lvm[i][c] - lvm[src][c] for c in (0, 1)])
+                    m["levels"] = spread(lv, virtual)
+                    m["phases"] = spread([m["phases"][i if i in fitted else min(fitted, key=lambda u: abs(u - i))]
+                                          for i in range(len(virtual))], virtual, "nearest")
+                p["fit_layers"] = list(range(16))
+    d["layers"] = 16
+
+
+NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)"}   # display names of pianos whose JSON has no "name"
+PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
+
+
+def sibling(name):
+    """<dir>/<piano>_<name>: a measurement next to the piano's main JSON."""
+    import os
+    return os.path.join(os.path.dirname(sys.argv[1]), f"{PIANO}_{name}")
+
+
+def data_header(piano):
+    """The data header's file name for a piano (the Salamander's keeps its first name)."""
+    return "PianoData.h" if piano == "salamander" else piano.capitalize() + "Data.h"
+
+
 def main():
+    global PIANO
+    import os
+    PIANO = os.path.splitext(os.path.basename(sys.argv[1]))[0]
     d = json.load(open(sys.argv[1]))
+    virtual = d.get("virtual")       # measured at fewer layers than the engine's 16: their places
+    if virtual:
+        spread_piano(d, virtual)
     n_layers = d["layers"]
+    mech_from = d.get("mech_from")
+    surface_from = d.get("surface_from")
+    display = d.get("name") or NAMES.get(PIANO, PIANO)
+    source = d["source"]
+    level_db = d.get("level_db", 0.0)   # the piano's level against the Salamander's (tools/level_piano.py)
+    assert n_layers == 16, "PianoCommon.h stores 16 layers"
     out = open(sys.argv[2], "w")
     keys = d["keys"]
     repair(keys)
@@ -290,8 +382,11 @@ def main():
     centers = [(lo + hi) / 2 for lo, hi in d["velRanges"]]
 
     import os
-    opath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_onset.json")
+    opath = sibling("onset.json")
     onset_by_key = {o["key"]: o for o in json.load(open(opath))["keys"]} if os.path.exists(opath) else {}
+    if virtual:
+        for o in onset_by_key.values():
+            o["tau"], o["delay"], o["err"] = spread(o["tau"], virtual), spread(o["delay"], virtual), spread(o["err"], virtual, "nearest")
     clean_onsets(onset_by_key, [k["key"] for k in keys])
     rows_k, rows_p, rows_l, rows_ph = [], [], [], []
     rows_m, rows_ml, rows_mp = [], [], []
@@ -351,24 +446,9 @@ def main():
                                                            len(rows_p) - first, ", ".join("%.2ff" % x for x in loud)))
 
     out.write("// Generated by tools/make_header.py from measurements of the\n")
-    out.write(f"// {d['source']}.\n// Do not edit by hand.\n#pragma once\n\nnamespace piano_data {{\n\n")
-    out.write("struct Key { unsigned char note; float cents; float B; unsigned short first, count; float loud[16]; };\n\n")
-    out.write("// n: partial number; s1, s2: prompt and aftersound decay (dB/s); drop: the aftersound's\n"
-              "// level at the strike relative to the whole partial (dB, 0 = one stage); beat: Hz;\n"
-              "// beatDb: the aftersound's beat, peak to trough; phase: right mic against left (rad);\n"
-              "// x0, s0: a fast transient at the strike, its level over the decay line (dB, -100 = none) and decay (dB/s)\n")
-    out.write("// s1, s2, drop, x0 and s0 come for soft, medium and loud strikes (layers 2-6, 8-12, 14-16;\n"
-              "// centred on 0-based layers 3, 9 and 14): soft notes sustain relatively longer\n")
-    out.write("// dev: cents off the stiff-string frequency, where the partial was measured elsewhere\n")
-    out.write("// nc, cc, cw: a wide cluster's components (cents from the partial, share of its power)\n")
-    out.write("// fm, nm: the partial's modes (tools/analyze_modes.py), nm = 0 where it has none (then the fields\n"
-              "// above describe it); dch: their characteristic decay (dB/s), for blending between keys\n")
-    out.write("struct Partial { unsigned char n; float s1[3], s2[3], drop[3], beat, beatDb, phase, x0[3], s0[3], dev;\n"
-              "                 signed char nc; float cc[4], cw[4]; unsigned short fm; unsigned char nm; float dch; };\n")
-    out.write("// a mode: its offset from the partial's frequency (Hz, the unison's spread) and its decay (dB/s)\n")
-    out.write("struct Mode { float off, decay; };\n")
-    out.write("constexpr float kShapeLayer[3] = {3.f, 9.f, 14.f};\n\n")
-    out.write(f"constexpr int kKeys = {len(keys)};\nconstexpr int kLayers = {d['layers']};\n")
+    out.write(f"// {d['source']}.\n// Do not edit by hand.\n#pragma once\n\n#include \"PianoCommon.h\"\n\n")
+    out.write(f"namespace piano_data {{\nnamespace {PIANO} {{\n\n")
+    out.write(f"static_assert(kKeys == {len(keys)} && kLayers == {d['layers']}, \"PianoCommon.h's shapes\");\n")
     out.write("// MIDI velocity at the middle of each recorded layer\n")
     out.write("constexpr float kLayerVel[kLayers] = {" + ", ".join("%.1ff" % c for c in centers) + "};\n\n")
     out.write("constexpr Key keys[kKeys] = {\n" + ",\n".join(rows_k) + "\n};\n\n")
@@ -386,9 +466,12 @@ def main():
     out.write("constexpr signed char modePhases[kModes][kLayers][2] = {\n" + (",\n".join(rows_mp) or "  {}") + "\n};\n\n")
     # the strike's noise (tools/analyze_noise.py), if measured
     import os
-    npath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_noise.json")
+    npath = sibling("noise.json")
     if os.path.exists(npath):
         nz = json.load(open(npath))
+        if virtual:
+            for n in nz["keys"]:
+                n["levels"] = spread(n["levels"], virtual)
         bands = nz["bands"]
         byk = {k["key"]: k for k in nz["keys"]}
         M = band_matrix(bands, 48000.0)
@@ -433,12 +516,8 @@ def main():
             rows_nd.append("  {" + ", ".join("%.1ff" % d for d in dec) + "}")
             rows_nd2.append("  {" + ", ".join("%.1ff" % d for d in dec2) + "}")
             rows_ndr.append("  {" + ", ".join("%.1ff" % d for d in drop) + "}")
+        assert len(bands) == 10 and abs(bands[0] - 31.25) < 1e-9, "PianoCommon.h's noise bands"
         out.write(f"// The strike's noise (hammer, action, soundboard knock): octave bands from {bands[0]:g} Hz\n")
-        out.write(f"constexpr int kNoiseBands = {len(bands)};\n")
-        out.write(f"constexpr float kNoiseQ = {NOISE_Q}f;   // per stage\n")
-        out.write(f"constexpr int kNoiseStages = {NOISE_STAGES};   // identical band-pass stages per band\n")
-        out.write(f"constexpr float kNoiseLpRatio = {NOISE_LP}f;   // then a 4th-order low-pass at this × the lower edge\n")
-        out.write("constexpr float kNoiseBandLow[kNoiseBands] = {" + ", ".join("%.2ff" % b for b in bands) + "};\n")
         out.write("// gain of each band's noise at the strike per key, layer and mic (hundredths of a dB), solved so\n"
                   "// that the bands together, with their filters' overlap, give the measured spectrum\n")
         out.write("constexpr short noiseLevels[kKeys][kLayers][2][kNoiseBands] = {\n" + ",\n".join(rows_nl) + "\n};\n")
@@ -447,8 +526,11 @@ def main():
         out.write("constexpr float noiseDecay2[kKeys][kNoiseBands] = {\n" + ",\n".join(rows_nd2) + "\n};\n")
         out.write("constexpr float noiseDrop[kKeys][kNoiseBands] = {\n" + ",\n".join(rows_ndr) + "\n};\n\n")
     # the body's ring (tools/analyze_body.py)
-    bpath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_body.json")
+    bpath = sibling("body.json")
     bd = {b["key"]: b for b in json.load(open(bpath))["keys"]}
+    if virtual:
+        for b in bd.values():
+            b["levels"] = spread(b["levels"], virtual)
     nb = len(json.load(open(bpath))["bands"])
     Mb = band_matrix(json.load(open(bpath))["bands"], 48000.0)
     rows_bl, rows_bd = [], []
@@ -486,8 +568,10 @@ def main():
     out.write("constexpr float onsetMs[kKeys][kLayers] = {\n" + ",\n".join(rows_o) + "\n};\n\n")
     # the hammer's spectral corner per key and layer (tools/analyze_hammer.py); keys it couldn't
     # fit (too few partials) take the nearest fitted key's
-    hpath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_hammer.json")
+    hpath = sibling("hammer.json")
     hk = {h["key"]: h["fc"] for h in json.load(open(hpath))["keys"]} if os.path.exists(hpath) else {}
+    if virtual:   # the corner interpolated in log frequency
+        hk = {key: [math.exp(v) for v in spread([math.log(f) for f in fc], virtual)] for key, fc in hk.items()}
     rows_h = []
     for k in keys:
         fc = hk.get(k["key"]) or (hk[min(hk, key=lambda x: abs(x - k["key"]))] if hk else [24000.0] * n_layers)
@@ -497,7 +581,7 @@ def main():
     out.write("constexpr float hammerFc[kKeys][kLayers] = {\n" + ",\n".join(rows_h) + "\n};\n\n")
     # where the hammer strikes each key's string and how deep its comb's notches are
     # (tools/analyze_point.py); without the file, the old single reference
-    ppath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_point.json")
+    ppath = sibling("point.json")
     pk = {h["key"]: h for h in json.load(open(ppath))["keys"]} if os.path.exists(ppath) else {}
     out.write("// the strike point per key (fraction of the string's length) and the floor of its comb, sin²(nπx) + ε²\n"
               "// past the first antinode: measured from the partials in the low bass, a design value above\n"
@@ -517,7 +601,10 @@ def main():
               "\n".join("  " + ", ".join(str(v) for v in rows_lift[i:i + 40]) + "," for i in range(0, len(rows_lift), 40)) + "\n};\n\n")
     # the hammer's surface (tools/analyze_surface.py, from the simulated hammer): the felt's force
     # spectrum per layer, a rigid surface's corner and the corner of the hammer's mass
-    spath = os.path.join(os.path.dirname(sys.argv[1]), "salamander_surface.json")
+    spath = sibling("surface.json")
+    if not os.path.exists(spath) and surface_from:   # not simulated for this piano: another's
+        spath = os.path.join(os.path.dirname(sys.argv[1]), f"{surface_from}_surface.json")
+    assert os.path.exists(spath), spath + " (tools/analyze_surface.py): every Instrument has a surface"
     if os.path.exists(spath):
         sf = json.load(open(spath))
         out.write("// The hammer's surface (tools/analyze_surface.py; docs/MODEL.md). The force's spectrum, in dB against its\n"
@@ -528,29 +615,42 @@ def main():
         out.write("constexpr float surfGamma[kLayers] = {" + ", ".join("%.3ff" % v for v in sf["gamma"]) + "};\n")
         out.write("constexpr float surfKeySlope = %.6ff, surfGammaSlope = %.6ff, surfRigidHz = %.1ff, surfMassHz = %.1ff, surfMassSlope = %.6ff;\n\n"
                   % (sf["f12_per_key"], sf["gamma_per_key"], sf["rigid_hz"], sf["mass_hz_c4"], sf["mass_per_key"]))
-    write_mech(out, os.path.join(os.path.dirname(sys.argv[1]), "salamander_mech.json"))
-    write_dampers(out, os.path.join(os.path.dirname(sys.argv[1]), "salamander_dampers.json"))
-    out.write("}  // namespace piano_data\n")
-    write_strike(os.path.join(os.path.dirname(sys.argv[1]), "salamander_strike.npz"), [k["key"] for k in keys],
-                 os.path.join(os.path.dirname(sys.argv[2]), "PianoStrike.h"))
+    if not mech_from:
+        write_mech(out, sibling("mech.json"))
+        write_dampers(out, sibling("dampers.json"))
+    out.write(f"}}  // namespace {PIANO}\n}}  // namespace piano_data\n")
+    out.close()
+    name = os.path.basename(sys.argv[2])
+    assert name.endswith("Data.h"), "the data header's name ends in Data.h"
+    write_strike(sibling("strike.npz"), [k["key"] for k in keys],
+                 os.path.join(os.path.dirname(sys.argv[2]), name[:-len("Data.h")] + "Strike.h"), name,
+                 display, mech_from, source, virtual, level_db)
     print(f"{len(keys)} keys, {len(rows_p)} partials")
 
 
-def write_strike(path, key_list, out_path):
-    """The strike as recorded (tools/analyze_strike.py), into its own header next to PianoData.h:
+def write_strike(path, key_list, out_path, data_name, name, mech_from, source, virtual=None, level_db=0.0):
+    """The strike as recorded (tools/analyze_strike.py), into its own header next to the data's:
     one response per measured key from A2 up, per mic, 16-bit, with its level per layer, mic and
-    window (the knock, then its slower part). Keys without one keep the band noise."""
+    window (the knock, then its slower part). Keys without one keep the band noise. The header ends
+    with the piano's Instrument: every table of its own, and mech_from's mechanical noises."""
     import os
     import numpy as np
     have = os.path.exists(path)
-    z = np.load(path) if have else None
+    z = dict(np.load(path)) if have else None
+    if have and virtual and z["shelf"].shape[1] != 16:   # measured at fewer layers: spread over the 16
+        for f in ("shelf", "gain", "levels"):
+            z[f] = np.array([spread(list(r), virtual) for r in z[f]])
     idx = {int(k): i for i, k in enumerate(z["keys"])} if have else {}
     n = len(idx)
     L = int(z["data"].shape[2]) if have else 1
     with open(out_path, "w") as o:
-        o.write("// Generated by tools/make_header.py from tools/salamander_strike.npz (tools/analyze_strike.py):\n"
-                "// excerpts of the Salamander Grand Piano V3 by Alexander Holm (CC BY 3.0), each key's strike\n"
-                "// with its partials notched out. Do not edit by hand.\n#pragma once\n\nnamespace piano_data {\n\n")
+        o.write(f"// Generated by tools/make_header.py from tools/{os.path.basename(path)} (tools/analyze_strike.py):\n"
+                f"// excerpts of the {source}, each key's strike\n"
+                "// with its partials notched out. Do not edit by hand.\n#pragma once\n\n")
+        o.write(f"#include \"{data_name}\"\n")
+        if mech_from:
+            o.write(f"#include \"{data_header(mech_from)}\"   // its mechanical noises and dampers\n")
+        o.write(f"\nnamespace piano_data {{\nnamespace {PIANO} {{\n\n")
         o.write(f"constexpr int kStrikeRate = {int(z['rate']) if have else 48000};\n")
         o.write(f"constexpr int kStrikes = {max(n, 1)};\nconstexpr int kStrikeLen = {L};\n")
         o.write("// per header key: its response, or -1 (band noise)\n")
@@ -578,7 +678,21 @@ def write_strike(path, key_list, out_path):
         o.write("constexpr short strikeData[kStrikes][2][kStrikeLen] = {\n")
         for d in (z["data"] if have else [np.zeros((2, 1), np.int16)]):
             o.write("  {" + ", ".join("{" + ",".join(str(int(v)) for v in ch) + "}" for ch in d) + "},\n")
-        o.write("};\n\n}  // namespace piano_data\n")
+        o.write("};\n\n")
+        m = f"{mech_from}::" if mech_from else ""
+        o.write(f"// the {name}, as the engine reads it (src/Instruments.h)\n")
+        o.write("constexpr Instrument instrument{\n"
+                f"  \"{name}\", {level_db:.2f}f, kLayerVel, keys, kPartials, partials, levels, phases,\n"
+                "  kModes, modes, modeLevels, modePhases,\n"
+                "  noiseLevels, noiseDecay, noiseDecay2, noiseDrop, bodyLevels, bodyDecay, onsetMs, hammerFc,\n"
+                "  strikeX, strikeEps, strikeLift, surfF12, surfGamma, surfKeySlope, surfGammaSlope, surfRigidHz, surfMassHz, surfMassSlope,\n"
+                f"  {m}kMechFrameS, {m}kReleaseFrames, {m}kPedalDownFrames, {m}kPedalUpFrames,\n"
+                f"  &{m}releaseEnv[0][0], {m}releaseLevels, &{m}pedalDownEnv[0][0], {m}pedalDownLevels, &{m}pedalUpEnv[0][0], {m}pedalUpLevels,\n"
+                f"  {m}pedalRing, {m}damperDelayMs, {m}damperDepth, {m}damperRing,\n"
+                "  kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,\n"
+                "  strikeLevels, &strikeData[0][0][0],\n"
+                "};\n\n")
+        o.write(f"}}  // namespace {PIANO}\n}}  // namespace piano_data\n")
 
 
 if __name__ == "__main__":

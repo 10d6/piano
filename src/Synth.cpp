@@ -1,4 +1,5 @@
-// Piano: a modal piano whose strings are measured from a real one.
+// Piano: a modal piano whose strings are measured from a real one (a choice of real ones: the
+// Salamander's Yamaha C5 and the Iowa MIS Steinway B, src/Instruments.h; the Salamander below).
 //
 // Each key is a bank of decaying sine partials. Everything about them comes
 // from measurements of the Salamander Grand Piano V3 recordings
@@ -35,8 +36,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "PianoData.h"
-#include "PianoStrike.h"
+#include "Instruments.h"
 #include "Reverb.h"
 #include "Simd.h"
 
@@ -78,7 +78,7 @@ constexpr float kPedalUpDb = -19.f;
 constexpr float kReleaseVelTrack = 0.82f; // how much the release noise follows the strike's velocity, as in the sfz
 constexpr int kBankMaxPartial = 16;       // the string bank: each string's partials up to the 16th…
 constexpr float kBankMaxHz = 4000.f;      // …and 4 kHz
-constexpr float kStrikePointRef = 0.12f;  // Strike Point's default: every key's own measured strike point (pd::strikeX, about 12 %)
+constexpr float kStrikePointRef = 0.12f;  // Strike Point's default: every key's own measured strike point (D.strikeX, about 12 %)
 constexpr float kCoupling = 0.06f;        // how strongly sound at a free string's partial drives it (1/s)
 constexpr float kUnisonCentreS = 0.2f;    // Unison spreads a partial's modes about their energy-weighted mean from this time (s) on
 
@@ -89,27 +89,27 @@ struct KeySpan {
   int a = 0, b = 0;
   float w = 0;   // 0 = all a, 1 = all b
 };
-KeySpan spanFor(int note) {
+KeySpan spanFor(const pd::Instrument& D, int note) {
   KeySpan s;
-  if (note <= pd::keys[0].note) return s;
-  if (note >= pd::keys[pd::kKeys - 1].note) {
+  if (note <= D.keys[0].note) return s;
+  if (note >= D.keys[pd::kKeys - 1].note) {
     s.a = s.b = pd::kKeys - 1;
     return s;
   }
   for (int i = 0; i + 1 < pd::kKeys; ++i)
-    if (note < pd::keys[i + 1].note) {
+    if (note < D.keys[i + 1].note) {
       s.a = i;
       s.b = i + 1;
-      s.w = static_cast<float>(note - pd::keys[i].note) / static_cast<float>(pd::keys[i + 1].note - pd::keys[i].note);
+      s.w = static_cast<float>(note - D.keys[i].note) / static_cast<float>(D.keys[i + 1].note - D.keys[i].note);
       return s;
     }
   return s;
 }
 
 // The recording's stretch tuning at a key, in cents (A4 = 0).
-float measuredCents(int note) {
-  KeySpan s = spanFor(note);
-  return pd::keys[s.a].cents + (pd::keys[s.b].cents - pd::keys[s.a].cents) * s.w;
+float measuredCents(const pd::Instrument& D, int note) {
+  KeySpan s = spanFor(D, note);
+  return D.keys[s.a].cents + (D.keys[s.b].cents - D.keys[s.a].cents) * s.w;
 }
 }  // namespace
 
@@ -339,8 +339,8 @@ inline float damperRate(int note, int last = kLastDamper) {
 
 // A partial's characteristic decay (dB/s, positive): its modes' where it has them, else its
 // aftersound's for a medium strike.
-inline float charDecay(int i) {
-  const pd::Partial& p = pd::partials[i];
+inline float charDecay(const pd::Instrument& D, int i) {
+  const pd::Partial& p = D.partials[i];
   return std::max(p.nm > 0 ? -p.dch : -p.s2[1], 0.05f);
 }
 
@@ -358,24 +358,24 @@ constexpr float kRestrikeFeltDb = RESTRIKE_FELT_DB;
 
 // Measured key k's level (per mic, dB, at layer l0 + lf) and log characteristic decay at the
 // frequency `rat` times the pitch of `note`: interpolated along k's own partials, in log frequency.
-inline void atFrequency(int k, int note, float rat, int l0, float lf, float& lvL, float& lvR, float& logDec) {
-  const pd::Key& K = pd::keys[k];
-  float x = std::log(rat) + std::log(2.f) * ((note - K.note) / 12.f + (measuredCents(note) - K.cents) / 1200.f);
+inline void atFrequency(const pd::Instrument& D, int k, int note, float rat, int l0, float lf, float& lvL, float& lvR, float& logDec) {
+  const pd::Key& K = D.keys[k];
+  float x = std::log(rat) + std::log(2.f) * ((note - K.note) / 12.f + (measuredCents(D, note) - K.cents) / 1200.f);
   auto level = [&](int i, int mic) {
-    const auto& L = pd::levels[i];
+    const auto& L = D.levels[i];
     return 0.01f * (L[l0][mic] + (L[l0 + 1][mic] - L[l0][mic]) * lf);
   };
   int prev = -1;
   float xp = 0;
   for (int i = K.first; i < K.first + K.count; ++i) {
-    const pd::Partial& p = pd::partials[i];
+    const pd::Partial& p = D.partials[i];
     float xi = std::log(p.n * std::sqrt((1 + K.B * p.n * p.n) / (1 + K.B))) + p.dev * (std::log(2.f) / 1200.f);
     if (xi >= x) {
       float u = prev < 0 ? 0.f : (x - xp) / std::max(xi - xp, 1e-6f);
       int a = prev < 0 ? i : prev;
       lvL = level(a, 0) + (level(i, 0) - level(a, 0)) * u;
       lvR = level(a, 1) + (level(i, 1) - level(a, 1)) * u;
-      logDec = std::log(charDecay(a)) + (std::log(charDecay(i)) - std::log(charDecay(a))) * u;
+      logDec = std::log(charDecay(D, a)) + (std::log(charDecay(D, i)) - std::log(charDecay(D, a))) * u;
       return;
     }
     prev = i;
@@ -384,7 +384,7 @@ inline void atFrequency(int k, int note, float rat, int l0, float lf, float& lvL
   int a = prev < 0 ? K.first : prev;   // above the key's last partial: its last one's
   lvL = level(a, 0);
   lvR = level(a, 1);
-  logDec = std::log(charDecay(a));
+  logDec = std::log(charDecay(D, a));
 }
 
 // Adds a partial bank's output to a block: `step` advances its components one sample and returns
@@ -437,6 +437,7 @@ struct PianoVoice : Voice {
   Piano& synth;
   float sr = 48000;
   int note = -1;
+  const pd::Instrument* vd = pd::kInstruments[0];   // the piano of its last strike
   bool pending = false;
   float pendingVel = 0;
   int count = 0;      // components in use; arrays are zero-padded to a multiple of kLanes
@@ -504,7 +505,7 @@ struct PianoVoice : Voice {
   bool listenStruck = false;       // a strike since the gains were worked out
   int struckFrom = -1;             // this block's strike added the components from here on
 
-  // Restrike (string.restrike): which measured mode a component is (its index in pd::modes + 1),
+  // Restrike (string.restrike): which measured mode a component is (its index in D.modes + 1),
   // so a new strike can add itself to the vibration already there; 0 for the rest (onset twins,
   // the soft pedal's copies, partials without modes), −1 for what a strike has left to fade
   short mid[kCapacity] = {};
@@ -534,6 +535,7 @@ struct PianoVoice : Voice {
   struct StrikePlay {
     bool on = false, damped = false;
     int index = 0;
+    const pd::Instrument* src = nullptr;   // the piano whose response it is
     float pos = 0, step = 1;      // in the response's samples
     float g1[2] = {}, g2[2] = {}, env = 1, envMul = 1;
     float b0 = 1, b1 = 0, a1 = 0, x1[2] = {}, y1[2] = {};   // the brightness shelf, per mic
@@ -554,7 +556,7 @@ struct PianoVoice : Voice {
 
 struct Piano : Synth {
   Param touch, dynamics, toneRange, softAttack, softPedal, velMap, bright, attack, hammer, hardness, strikePoint, strikeDepth, body, mech, pedalNoise, unison, stretch, stiffness, overtoneDecay, sustain, damper,
-      resonance, topDampers, width, room, arpPattern, arpScale, arpLow, arpHigh, arpRate, arpSync, arpDivision,
+      resonance, topDampers, width, room, piano, arpPattern, arpScale, arpLow, arpHigh, arpRate, arpSync, arpDivision,
       arpOverlap, arpBoost, arpOthers, arpGroup, arpWidth, touchPress, touchPoint, touchWidth, restrike, touchSnap, touchDry, listenDepth, listenPoint, listenWidth, spaceType, spaceDecay, spaceSize, spacePredelay,
       spaceDamping, spaceEarly, spaceLowCut, spaceHighCut, hamEdge, hamWeight, hamCore, hamMorph, hamMaterial, hamWear, hamUneven, keysDepth;
   Custom<KeyMaps> keyMaps;
@@ -649,6 +651,9 @@ struct Piano : Synth {
     hamWear = b.add("hammer.wear").name("Hammer Wear").range(0, 100).def(0).unit("%").modulatable().group("Hammer Surface");
     keysDepth = b.add("keys.depth").name("Key Map Depth").range(0, 200).def(100).unit("%").modulatable().group("Keys");
     hamUneven = b.add("hammer.uneven").name("Hammer Uneven").range(0, 100).def(0).unit("%").modulatable().group("Hammer Surface");
+    // Which measured piano plays (src/Instruments.h; docs/MODEL.md, Other pianos). Append only: a
+    // patch stores the index.
+    piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)"}).group("Tone");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
     b.kitDefault("arp.envMode", 0);
@@ -714,11 +719,15 @@ struct Piano : Synth {
     });
   }
 
+  // the piano being played (the Piano choice, tone.piano): read once per host block (processEvents)
+  const pd::Instrument* inst = pd::kInstruments[0];
+
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
 
   // The recording's stretch tuning, scaled by Stretch.
   double tune(int note, const NoteContext& n) override {
-    double t = note + n.get(stretch) * 0.01 * measuredCents(note) * 0.01;
+    const pd::Instrument& D = *inst;
+    double t = note + n.get(stretch) * 0.01 * measuredCents(D, note) * 0.01;
     float c = keyMaps.read().tune[mapIndex(note)];   // the key's own tuning (Key maps)
     if (c != 0) t += c * n.get(keysDepth) * 0.0001;
     return t;
@@ -737,9 +746,10 @@ struct Piano : Synth {
   static constexpr float kBelowSoftest = 6.f;
   static constexpr float kVelCurve = 1.5f;   // a feather-light strike: this far under the softest recording
   VelMap velocityMap(int note, float vel01, float touchV, float dynPct, float tonePct, int mapMode = 0) const {
-    KeySpan s = spanFor(note);
-    const pd::Key& ka = pd::keys[s.a];
-    const pd::Key& kb = pd::keys[s.b];
+    const pd::Instrument& D = *inst;
+    KeySpan s = spanFor(D, note);
+    const pd::Key& ka = D.keys[s.a];
+    const pd::Key& kb = D.keys[s.b];
     float loud[pd::kLayers], mono[pd::kLayers];
     for (int i = 0; i < pd::kLayers; ++i) {
       loud[i] = ka.loud[i] + (kb.loud[i] - ka.loud[i]) * s.w;
@@ -752,14 +762,14 @@ struct Piano : Synth {
       // As Recorded: the sample library's own velocity ranges (the middle of each layer's range
       // plays that layer), for comparing with the recordings layer by layer
       float lpL = 0, below = 0;
-      if (m.v <= pd::kLayerVel[0]) {
-        below = 6.f * std::log2(std::max(m.v, 1.f) / pd::kLayerVel[0]);
-      } else if (m.v >= pd::kLayerVel[pd::kLayers - 1]) {
+      if (m.v <= D.layerVel[0]) {
+        below = 6.f * std::log2(std::max(m.v, 1.f) / D.layerVel[0]);
+      } else if (m.v >= D.layerVel[pd::kLayers - 1]) {
         lpL = pd::kLayers - 1;
       } else {
         int i = 0;
-        while (i + 2 < pd::kLayers && m.v >= pd::kLayerVel[i + 1]) ++i;
-        lpL = i + (m.v - pd::kLayerVel[i]) / (pd::kLayerVel[i + 1] - pd::kLayerVel[i]);
+        while (i + 2 < pd::kLayers && m.v >= D.layerVel[i + 1]) ++i;
+        lpL = i + (m.v - D.layerVel[i]) / (D.layerVel[i + 1] - D.layerVel[i]);
       }
       int a0 = std::min(static_cast<int>(lpL), pd::kLayers - 2);
       float target = loud[a0] + (loud[a0 + 1] - loud[a0]) * (lpL - a0) + below;
@@ -1005,8 +1015,9 @@ struct Piano : Synth {
   }
   // a mechanical noise's power at a moment (relative to its peak)
   float mechEnvAt(const Mech& m, float pos) const {
+    const pd::Instrument& D = *inst;
     if (pos <= 0) return 0;
-    float f = pos / (pd::kMechFrameS * sr);
+    float f = pos / (D.mechFrameS * sr);
     int i = static_cast<int>(f);
     if (i >= m.frames || m.env[i] == -128) return 0;
     float a = m.env[i];
@@ -1041,7 +1052,7 @@ struct Piano : Synth {
   bool sounding[128] = {};                       // set by voices with partials sounding, each block
   // Restrike: where in the striking voice each mode's component is (−1: nowhere). Filled and
   // emptied within one strike.
-  short modeSlot[pd::kModes];
+  short modeSlot[pd::kMaxModes];
   bool liftPending = false;
   float a4Hz = 440.f;
   dsp::Rng liftRng;   // its own stream, so the lift's phases don't depend on the block size
@@ -1073,36 +1084,37 @@ struct Piano : Synth {
 
   // string partial frequencies and decays, as the voices' strikes compute them (medium strike)
   void buildBank() {
+    const pd::Instrument& D = *inst;
     int at = 0;
     for (int key = 21; key <= 108; ++key) {
       keyFirst[key] = at;
-      KeySpan s = spanFor(key);
-      const pd::Key& ka = pd::keys[s.a];
-      const pd::Key& kb = pd::keys[s.b];
+      KeySpan s = spanFor(D, key);
+      const pd::Key& ka = D.keys[s.a];
+      const pd::Key& kb = D.keys[s.b];
       float B = std::exp(std::log(ka.B) + (std::log(kb.B) - std::log(ka.B)) * s.w);
-      float f0 = 440.f * std::exp2((key + measuredCents(key) * 0.01f - 69.f) / 12.f);
+      float f0 = 440.f * std::exp2((key + measuredCents(D, key) * 0.01f - 69.f) / 12.f);
       int ia = ka.first, ea = ka.first + ka.count, ib = kb.first, eb = kb.first + kb.count;
       constexpr int kLayer = 9;
       for (int pn = 1; pn <= kBankMaxPartial; ++pn) {
         float rat = pn * std::sqrt((1 + B * pn * pn) / (1 + B));
         if (f0 * rat > kBankMaxHz) break;   // (at Stiffness 100 %: the bank keeps the same partials at any setting)
-        while (ia < ea && pd::partials[ia].n < pn) ++ia;
-        while (ib < eb && pd::partials[ib].n < pn) ++ib;
-        bool hasA = ia < ea && pd::partials[ia].n == pn, hasB = ib < eb && pd::partials[ib].n == pn;
+        while (ia < ea && D.partials[ia].n < pn) ++ia;
+        while (ib < eb && D.partials[ib].n < pn) ++ib;
+        bool hasA = ia < ea && D.partials[ia].n == pn, hasB = ib < eb && D.partials[ib].n == pn;
         if (!hasA && !hasB) continue;
         float wa = hasA && hasB ? 1 - s.w : (hasA ? 1.f : 0.f), wb = 1 - wa;
         int pa = hasA ? ia : ib, pb = hasB ? ib : ia;
-        float dev = wa * pd::partials[pa].dev + wb * pd::partials[pb].dev;
+        float dev = wa * D.partials[pa].dev + wb * D.partials[pb].dev;
         rat = partialRatio(pn, B, dev, 1.f);   // as the voices play it
-        float s2 = wa * pd::partials[pa].s2[1] + wb * pd::partials[pb].s2[1];
+        float s2 = wa * D.partials[pa].s2[1] + wb * D.partials[pb].s2[1];
         float lvl[2];
         for (int mic = 0; mic < 2; ++mic)
-          lvl[mic] = 0.01f * (wa * pd::levels[pa][kLayer][mic] + wb * pd::levels[pb][kLayer][mic]);
+          lvl[mic] = 0.01f * (wa * D.levels[pa][kLayer][mic] + wb * D.levels[pb][kLayer][mic]);
         float gl = dbToGain(lvl[0]), gr = dbToGain(lvl[1]);
         float norm = std::sqrt(0.5f * (gl * gl + gr * gr));
         int pp = hasA && hasB ? (s.w < 0.5f ? pa : pb) : pa;
         constexpr float kPhaseStep = 3.14159265f / 127.f;
-        float st = (pd::phases[pp][kLayer][1] - pd::phases[pp][kLayer][0]) * kPhaseStep;
+        float st = (D.phases[pp][kLayer][1] - D.phases[pp][kLayer][0]) * kPhaseStep;
         bRatio[at] = rat;
         bPn[at] = static_cast<unsigned char>(pn);
         bB[at] = B;
@@ -1130,17 +1142,18 @@ struct Piano : Synth {
         pw[bBand[i]] += 0.5 * m;   // a unit partial's power, averaged over the two mics
       }
     for (int b = 0; b < pd::kNoiseBands; ++b) {
-      double target = 0.5 * (std::pow(10.0, pd::pedalRing[0][b] * 0.001) + std::pow(10.0, pd::pedalRing[1][b] * 0.001)) *
+      double target = 0.5 * (std::pow(10.0, D.pedalRing[0][b] * 0.001) + std::pow(10.0, D.pedalRing[1][b] * 0.001)) *
                       std::pow(10.0, (kPedalDownDb + kTrimDb) / 10.0);
       liftAmp[b] = pw[b] > 0 && pd::kNoiseBandLow[b] < kBankMaxHz ? static_cast<float>(std::sqrt(target / pw[b])) : 0.f;
     }
   }
 
   void bankPoles(int key, float stretchPct, float sus, float dampScale, float stiff, float gamma) {
+    const pd::Instrument& D = *inst;
     sus *= bankSusK[key];        // the key's own maps (Key maps; 1 where it has none)
     dampScale *= bankDampK[key];
     stiff *= bankStiffK[key];
-    float f0 = a4Hz * std::exp2((key + stretchPct * 0.01f * measuredCents(key) * 0.01f + bankCents[key] * 0.01f - 69.f) / 12.f);
+    float f0 = a4Hz * std::exp2((key + stretchPct * 0.01f * measuredCents(D, key) * 0.01f + bankCents[key] * 0.01f - 69.f) / 12.f);
     float dmp = keyDamped[key] > 0 ? damperRate(key, topDamper) / dampScale * keyDamped[key] : 0.f;
     float rate = 0.5f * sr, nyq = 0.47f * rate;
     const Prep& pp = bankPrep[key];
@@ -1402,6 +1415,15 @@ struct Piano : Synth {
 
   void processEvents(EventContext& ctx) override {
     {
+      const pd::Instrument* want = pd::kInstruments[std::clamp(ctx.choice(piano), 0, pd::kInstrumentCount - 1)];
+      if (want != inst) {   // another piano: its strings' bank (voices take it at their next strike)
+        inst = want;
+        buildBank();
+        lastStretch = -1;
+      }
+    }
+    const pd::Instrument& D = *inst;
+    {
       const KeyMaps& k = keyMaps.read();
       if (std::memcmp(&k, &maps, sizeof(KeyMaps)) != 0) {
         maps = k;
@@ -1446,11 +1468,11 @@ struct Piano : Synth {
           queueChange(offset, 4, 0, h);
         }
         if (pedalDown && !down) {
-          startMech(pd::pedalUpEnv[pedalTake & 1], pd::kPedalUpFrames, pd::pedalUpLevels[pedalTake & 1],
+          startMech(D.pedalUpEnvOf(pedalTake & 1), D.pedalUpFrames, D.pedalUpLevels[pedalTake & 1],
                     kPedalUpDb + mechDb + pedalDb, offset);
           ++pedalTake;
         } else if (!pedalDown && down) {
-          startMech(pd::pedalDownEnv[pedalTake & 1], pd::kPedalDownFrames, pd::pedalDownLevels[pedalTake & 1],
+          startMech(D.pedalDownEnvOf(pedalTake & 1), D.pedalDownFrames, D.pedalDownLevels[pedalTake & 1],
                     kPedalDownDb + mechDb + pedalDb, offset);
         }
         if (down != pedalDown) queueChange(offset, down ? 2 : 3, 0);
@@ -1491,7 +1513,7 @@ struct Piano : Synth {
           // the key coming up (and its damper landing), louder after a harder strike, as in the sfz
           float velDb = kReleaseVelTrack * 40.f * std::log10(std::max(noteVel[key], 0.01f));
           if (noteGain[key] != 1.f) velDb += 20.f * std::log10(std::max(noteGain[key], 1e-6f));
-          startMech(pd::releaseEnv[key - 21], pd::kReleaseFrames, pd::releaseLevels[key - 21],
+          startMech(D.releaseEnvOf(key - 21), D.releaseFrames, D.releaseLevels[key - 21],
                     kReleaseDb + velDb + mechDb, offset);
         }
         keysDown[key] = 0;
@@ -1814,6 +1836,13 @@ void PianoVoice::start(const NoteOn& n, const StartInfo& s) {
 }
 
 void PianoVoice::strike(VoiceContext& ctx, float vel) {
+  // The piano it is struck on. What still rings from a strike on another piano (the Piano choice
+  // changed in between) can't be folded into this one's modes (Restrike): it goes on as it is.
+  if (vd != synth.inst) {
+    for (int i = 0; i < count; ++i) mid[i] = 0;
+    vd = synth.inst;
+  }
+  const pd::Instrument& D = *vd;
   lastPitch = -1;         // recompute every pole
   for (float& v : listenPow) v = 0;
   listenStruck = true;
@@ -1850,16 +1879,16 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   float gw = std::clamp((lp - pd::kShapeLayer[gi]) / (pd::kShapeLayer[gi + 1] - pd::kShapeLayer[gi]), 0.f, 1.f);
   auto shape = [&](const float (&arr)[3]) { return arr[gi] + (arr[gi + 1] - arr[gi]) * gw; };
 
-  KeySpan s = spanFor(note);
-  const pd::Key& ka = pd::keys[s.a];
-  const pd::Key& kb = pd::keys[s.b];
+  KeySpan s = spanFor(D, note);
+  const pd::Key& ka = D.keys[s.a];
+  const pd::Key& kb = D.keys[s.b];
   float B = std::exp(std::log(ka.B) + (std::log(kb.B) - std::log(ka.B)) * s.w);
 
   auto layerLevel = [&](int pIdx, int mic) {
-    const auto& L = pd::levels[pIdx];
+    const auto& L = D.levels[pIdx];
     return 0.01f * (L[l0][mic] + (L[l0 + 1][mic] - L[l0][mic]) * lf);
   };
-  float gainDb = vm.gainDb + kTrimDb;
+  float gainDb = vm.gainDb + kTrimDb + D.levelDb;   // (the piano's level offset: 0 for the Salamander)
   // Key maps: the key's own level and hammer, read as it is struck
   const KeyMaps& keyMap = synth.maps;
   float mapDepth = ctx.get(synth.keysDepth) * 0.01f;
@@ -1947,7 +1976,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   if (mapHammer != 0)
     keyVoicing = std::clamp(keyVoicing + std::copysign(std::sqrt(std::fabs(mapHammer)), mapHammer), -1.f, 1.f);
   if (keyVoicing < 0) hard = std::clamp(hard + kUnevenSoft * keyVoicing, -1.f, 1.f);
-  auto fcAt = [&](int k) { return pd::hammerFc[k][l0] + (pd::hammerFc[k][l0 + 1] - pd::hammerFc[k][l0]) * lf; };
+  auto fcAt = [&](int k) { return D.hammerFc[k][l0] + (D.hammerFc[k][l0 + 1] - D.hammerFc[k][l0]) * lf; };
   float hammerFc = std::exp(std::log(fcAt(s.a)) + (std::log(fcAt(s.b)) - std::log(fcAt(s.a))) * s.w);
   if (una > 0) {
     // A soft strike's corner is already near its fundamental, and 1.8 octaves lower took the
@@ -1968,7 +1997,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   };
   // Strike Point: where along the string the hammer strikes. Partial n is excited as sin(nπx): weak
   // where it has a node under the hammer, and of opposite sign either side of one. Each measured
-  // key has its own x (pd::strikeX, tools/analyze_point.py: 11.6-12.3 % in the low bass, where
+  // key has its own x (D.strikeX, tools/analyze_point.py: 11.6-12.3 % in the low bass, where
   // the comb shows in the partials) and its own notch depth: past the first antinode the comb has
   // a floor, (sin² + ε²) / (1 + ε²), since the recordings' notches are 6-20 dB deep, not bottomless.
   // The control scales every key's x by setting / 12 %, and each partial changes by the ratio of
@@ -1981,7 +2010,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   };
   // Giving back: the notches differ from node to node (one partial 20 dB under its neighbours, the
   // next 8), so a partial rises by no more than it sits below its neighbours on the recordings
-  // (pd::strikeLift), or 6 dB (the comb's broad shape). Past that it would stand clear of them, a
+  // (D.strikeLift), or 6 dB (the comb's broad shape). Past that it would stand clear of them, a
   // resonance no moved hammer makes. The partials before the first antinode follow sin alone.
   //
   // Strike Depth leaves that realism on purpose, two ways at once.
@@ -1997,10 +2026,10 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   float strikeDeep = std::clamp(ctx.get(synth.strikeDepth) * 0.01f, 0.f, 1.f);
   auto pointDbAt = [&](int n, int k, int pIdx, float deep) {
     float ideal = deep, times = 1 + 2 * deep;
-    float x0 = pd::strikeX[k], x = std::min(x0 * strikeScale, 0.5f);
-    float eps = ideal > 0 ? pd::strikeEps[k] * std::pow(0.03f / pd::strikeEps[k], ideal) : pd::strikeEps[k];
+    float x0 = D.strikeX[k], x = std::min(x0 * strikeScale, 0.5f);
+    float eps = ideal > 0 ? D.strikeEps[k] * std::pow(0.03f / D.strikeEps[k], ideal) : D.strikeEps[k];
     float db = 10.f * std::log10(combPower(n, x, eps) / combPower(n, x0, eps));
-    if (n * x0 > 0.5f) db = std::min(db, std::max(static_cast<float>(pd::strikeLift[pIdx]), 6.f + 6.f * ideal));
+    if (n * x0 > 0.5f) db = std::min(db, std::max(static_cast<float>(D.strikeLift[pIdx]), 6.f + 6.f * ideal));
     db = std::clamp(db, -24.f - 6.f * ideal, 24.f);
     return times > 1 ? std::clamp(db * times, -60.f, 24.f) : db;
   };
@@ -2008,12 +2037,12 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   if (strikeMoved) {
     double p0 = 0, p1 = 0;
     for (const auto& side : {std::pair<int, float>{s.a, 1 - s.w}, std::pair<int, float>{s.b, s.w}}) {
-      const pd::Key& kk = pd::keys[side.first];
+      const pd::Key& kk = D.keys[side.first];
       for (int i = kk.first; i < kk.first + kk.count; ++i) {
         // what a partial adds to the note's first half second: its modes' power at the strike
         // (its level's, without modes) times how long each lasts. At the strike alone, fast modes
         // that are gone in milliseconds would count as loudness
-        const pd::Partial& Q = pd::partials[i];
+        const pd::Partial& Q = D.partials[i];
         auto lasts = [](float dec) {   // ∫ 10^(dec·t/10) dt over 0.5 s, dec in dB/s (negative)
           double k = std::max(0.1f, -dec) * 0.2302585;
           return (1 - std::exp(-0.5 * k)) / k;
@@ -2022,15 +2051,15 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
         if (Q.nm > 0) {
           for (int j = Q.fm; j < Q.fm + Q.nm; ++j)
             for (int mic = 0; mic < 2; ++mic) {
-              const auto& ML = pd::modeLevels[j];
-              g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(pd::modes[j].decay);
+              const auto& ML = D.modeLevels[j];
+              g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(D.modes[j].decay);
             }
         } else {
           g = 0.5 * (std::pow(10.0, layerLevel(i, 0) / 10.0) + std::pow(10.0, layerLevel(i, 1) / 10.0)) * lasts(shape(Q.s1));
         }
         g *= side.second;
         p0 += g;
-        p1 += g * std::pow(10.0, pointDbAt(pd::partials[i].n, side.first, i, strikeDeep) / 10.0);
+        p1 += g * std::pow(10.0, pointDbAt(D.partials[i].n, side.first, i, strikeDeep) / 10.0);
       }
     }
     if (p0 > 0 && p1 > 0) pointComp = static_cast<float>(-10.0 * std::log10(p1 / p0));
@@ -2039,7 +2068,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   // a partial whose node the hammer has crossed starts the other way up: its phase turns by π
   auto pointFlip = [&](int n, int k) {
     if (!strikeMoved) return false;
-    float x0 = pd::strikeX[k], x = std::min(x0 * strikeScale, 0.5f);
+    float x0 = D.strikeX[k], x = std::min(x0 * strikeScale, 0.5f);
     return std::sin(0.5f * kTwoPi * n * x) * std::sin(0.5f * kTwoPi * n * x0) < 0;
   };
   // The hammer's surface (docs/MODEL.md, The hammer's surface). A simulated hammer on this piano's
@@ -2093,11 +2122,11 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     if (lp > from) sEdge += (1 - sEdge) * (1 - std::exp(-(lp - from) / kCoreLayers));
   }
   bool surfOn = sEdge > 0 || sMu != 1;
-  float surfF12 = (pd::surfF12[l0] + (pd::surfF12[l0 + 1] - pd::surfF12[l0]) * lf) * std::exp(pd::surfKeySlope * (note - 60));
-  float surfGamma = std::clamp(pd::surfGamma[l0] + (pd::surfGamma[l0 + 1] - pd::surfGamma[l0]) * lf + pd::surfGammaSlope * (note - 60), 0.7f, 2.f);
-  float surfMassHz = pd::surfMassHz * std::exp(pd::surfMassSlope * (note - 60));
+  float surfF12 = (D.surfF12[l0] + (D.surfF12[l0 + 1] - D.surfF12[l0]) * lf) * std::exp(D.surfKeySlope * (note - 60));
+  float surfGamma = std::clamp(D.surfGamma[l0] + (D.surfGamma[l0 + 1] - D.surfGamma[l0]) * lf + D.surfGammaSlope * (note - 60), 0.7f, 2.f);
+  float surfMassHz = D.surfMassHz * std::exp(D.surfMassSlope * (note - 60));
   auto rigidOverFelt = [&](float f) {   // dB
-    float r = f / pd::surfRigidHz;
+    float r = f / D.surfRigidHz;
     return 12.f * std::pow(f / surfF12, surfGamma) - 10.f * std::log10(1 + r * r);
   };
   auto surfDbAt = [&](float f) {
@@ -2114,10 +2143,10 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     double p0 = 0, p1 = 0;
     float f0n = 440.f * std::exp2((note - 69) / 12.f);
     for (const auto& side : {std::pair<int, float>{s.a, 1 - s.w}, std::pair<int, float>{s.b, s.w}}) {
-      const pd::Key& kk = pd::keys[side.first];
+      const pd::Key& kk = D.keys[side.first];
       for (int i = kk.first; i < kk.first + kk.count; ++i) {
         // as pointComp: each partial's power at the strike times how long it lasts in half a second
-        const pd::Partial& Q = pd::partials[i];
+        const pd::Partial& Q = D.partials[i];
         auto lasts = [](float dec) {
           double k = std::max(0.1f, -dec) * 0.2302585;
           return (1 - std::exp(-0.5 * k)) / k;
@@ -2126,8 +2155,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
         if (Q.nm > 0) {
           for (int j = Q.fm; j < Q.fm + Q.nm; ++j)
             for (int mic = 0; mic < 2; ++mic) {
-              const auto& ML = pd::modeLevels[j];
-              g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(pd::modes[j].decay);
+              const auto& ML = D.modeLevels[j];
+              g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(D.modes[j].decay);
             }
         } else {
           g = 0.5 * (std::pow(10.0, layerLevel(i, 0) / 10.0) + std::pow(10.0, layerLevel(i, 1) / 10.0)) * lasts(shape(Q.s1));
@@ -2148,7 +2177,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       float lv = 0.5f * (layerLevel(i, 0) + layerLevel(i, 1));
       double g = std::pow(10.0, lv / 10.0);
       p0 += g;
-      p1 += g * std::pow(10.0, bright * std::log2(static_cast<float>(pd::partials[i].n)) / 10.0);
+      p1 += g * std::pow(10.0, bright * std::log2(static_cast<float>(D.partials[i].n)) / 10.0);
     }
     if (p0 > 0 && p1 > 0) brightComp = static_cast<float>(-10.0 * std::log10(p1 / p0));
   }
@@ -2167,7 +2196,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   // How long each partial takes to swell in (the hammer's contact, the soundboard's response):
   // measured per key and layer (tools/analyze_onset.py), scaled by Attack.
   auto tauAt = [&](int k) {
-    return pd::onsetMs[k][l0] + (pd::onsetMs[k][l0 + 1] - pd::onsetMs[k][l0]) * lf;
+    return D.onsetMs[k][l0] + (D.onsetMs[k][l0 + 1] - D.onsetMs[k][l0]) * lf;
   };
   float tauMs = std::exp(std::log(tauAt(s.a)) + (std::log(tauAt(s.b)) - std::log(tauAt(s.a))) * s.w);
   // Soft Attack: softer strikes swell in more slowly (the felt stays on the string longer);
@@ -2201,7 +2230,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   if (keep <= 0 || old == 0) {
     for (int i = 0; i < count; ++i) extra[i] = std::max(extra[i], fade);
   } else {
-    float x = std::min((pd::strikeX[s.a] + (pd::strikeX[s.b] - pd::strikeX[s.a]) * s.w) * strikeScale, 0.5f);
+    float x = std::min((D.strikeX[s.a] + (D.strikeX[s.b] - D.strikeX[s.a]) * s.w) * strikeScale, 0.5f);
     for (int n = 1; n <= kMaxPartials; ++n) {
       float sn = std::sin(0.5f * kTwoPi * n * x);
       feltKeep[n] = keep * dbToGain(-kRestrikeFeltDb * sn * sn);
@@ -2210,7 +2239,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       if (mid[i] > 0) synth.modeSlot[mid[i] - 1] = static_cast<short>(i);
   }
   if (prepared) {   // where the hammer meets the prepared string, and how deep its notches are
-    float xh = std::min((pd::strikeX[s.a] + (pd::strikeX[s.b] - pd::strikeX[s.a]) * s.w) * strikeScale, 0.5f);
+    float xh = std::min((D.strikeX[s.a] + (D.strikeX[s.b] - D.strikeX[s.a]) * s.w) * strikeScale, 0.5f);
     // the hammer's width, about 2 cm, on a string about 0.62 m long at C4, ×1.89 an octave down
     // (to 1.7 m: a grand's bass is shortened)
     float len = std::min(0.62f * std::pow(1.89f, (60.f - note) / 12.f), 1.7f);
@@ -2222,9 +2251,9 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       // strings' share starts in step with the prepared one: (1 − s)·gain + s.
       double p0 = 0, p1 = 0;
       for (const auto& side : {std::pair<int, float>{s.a, 1 - s.w}, std::pair<int, float>{s.b, s.w}}) {
-        const pd::Key& kk = pd::keys[side.first];
+        const pd::Key& kk = D.keys[side.first];
         for (int i = kk.first; i < kk.first + kk.count; ++i) {
-          const pd::Partial& Q = pd::partials[i];
+          const pd::Partial& Q = D.partials[i];
           auto lasts = [](float dec) {
             double k = std::max(0.1f, -dec) * 0.2302585;
             return (1 - std::exp(-0.5 * k)) / k;
@@ -2233,8 +2262,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
           if (Q.nm > 0) {
             for (int j = Q.fm; j < Q.fm + Q.nm; ++j)
               for (int mic = 0; mic < 2; ++mic) {
-                const auto& ML = pd::modeLevels[j];
-                g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(pd::modes[j].decay);
+                const auto& ML = D.modeLevels[j];
+                g += 0.5 * std::pow(10.0, 0.01f * (ML[l0][mic] + (ML[l0 + 1][mic] - ML[l0][mic]) * lf) / 10.0) * lasts(D.modes[j].decay);
               }
           } else {
             g = 0.5 * (std::pow(10.0, layerLevel(i, 0) / 10.0) + std::pow(10.0, layerLevel(i, 1) / 10.0)) * lasts(shape(Q.s1));
@@ -2261,16 +2290,16 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   int ia = ka.first, ea = ka.first + ka.count, ib = kb.first, eb = kb.first + kb.count;
   for (int pn = 1; pn <= kMaxPartials; ++pn) {
     curPn = pn;
-    while (ia < ea && pd::partials[ia].n < pn) ++ia;
-    while (ib < eb && pd::partials[ib].n < pn) ++ib;
-    bool hasA = ia < ea && pd::partials[ia].n == pn;
-    bool hasB = ib < eb && pd::partials[ib].n == pn;
+    while (ia < ea && D.partials[ia].n < pn) ++ia;
+    while (ib < eb && D.partials[ib].n < pn) ++ib;
+    bool hasA = ia < ea && D.partials[ia].n == pn;
+    bool hasB = ib < eb && D.partials[ib].n == pn;
     if (!hasA && !hasB) continue;
     float wa = hasA && hasB ? 1 - s.w : (hasA ? 1.f : 0.f);
     float wb = 1 - wa;
     int pa = hasA ? ia : ib, pb = hasB ? ib : ia;
-    const pd::Partial& A = pd::partials[pa];
-    const pd::Partial& Bp = pd::partials[pb];
+    const pd::Partial& A = D.partials[pa];
+    const pd::Partial& Bp = D.partials[pb];
     // a partial measured on only one side fades out towards the other
     float missing = (hasA && hasB) ? 0.f : -24.f * (hasA ? s.w : 1 - s.w);
 
@@ -2281,7 +2310,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     float Ll = wa * layerLevel(pa, 0) + wb * layerLevel(pb, 0);
     float Lr = wa * layerLevel(pa, 1) + wb * layerLevel(pb, 1);
     float logDecay = 0;   // the blended characteristic decay, log(dB/s), for the modes
-    if (hasA && hasB) logDecay = wa * std::log(charDecay(pa)) + wb * std::log(charDecay(pb));
+    if (hasA && hasB) logDecay = wa * std::log(charDecay(D, pa)) + wb * std::log(charDecay(D, pb));
     if (hasA && hasB && kByFrequency > 0) {
       // Between measured keys, what a partial takes from each side is partly a matter of its
       // number (the hammer's spectrum, where it strikes the string) and partly of its frequency
@@ -2289,8 +2318,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       // with frequency). By frequency: each side's level and decay where that side has a partial
       // at this one's frequency, interpolated along its own partials.
       float fl[2], fr[2], fd[2];
-      atFrequency(s.a, note, rat, l0, lf, fl[0], fr[0], fd[0]);
-      atFrequency(s.b, note, rat, l0, lf, fl[1], fr[1], fd[1]);
+      atFrequency(D, s.a, note, rat, l0, lf, fl[0], fr[0], fd[0]);
+      atFrequency(D, s.b, note, rat, l0, lf, fl[1], fr[1], fd[1]);
       Ll += kByFrequency * (wa * fl[0] + wb * fl[1] - Ll);
       Lr += kByFrequency * (wa * fr[0] + wb * fr[1] - Lr);
       logDecay += kByFrequency * (wa * fd[0] + wb * fd[1] - logDecay);
@@ -2309,8 +2338,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     // Strike Point: the phases' key is the one whose nodes count for the turn
     int ppKey = hasA && hasB ? (s.w < 0.5f ? s.a : s.b) : (hasA ? s.a : s.b);
     float flip = pointFlip(pn, ppKey) ? 3.14159265f : 0.f;
-    float phL = pd::phases[pp][layerNear][0] * kPhaseStep;
-    float stereoPhase = pd::phases[pp][layerNear][1] * kPhaseStep - phL;
+    float phL = D.phases[pp][layerNear][0] * kPhaseStep;
+    float stereoPhase = D.phases[pp][layerNear][1] * kPhaseStep - phL;
     if (flip != 0) phL += flip;
 
     float gl = dbToGain(Ll), gr = dbToGain(Lr);
@@ -2353,7 +2382,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     // the side) plays as its measured components, from the nearer measured key, instead of one
     // partial and its beat: they start together, as the hammer strikes the strings together, and
     // drift apart; each reaches the two mics at its own angle, so left and right differ.
-    const pd::Partial& P = pd::partials[pp];
+    const pd::Partial& P = D.partials[pp];
     if (P.nm > 0) {
       // The partial as its measured modes (tools/analyze_modes.py): the unison's strings and their
       // polarisations, each decaying at its own rate and a little apart in frequency, so the prompt
@@ -2361,7 +2390,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       // from the nearer measured key; between keys, their levels follow the blended partial level
       // and their decays the blended characteristic decay.
       float shiftL = Ll - layerLevel(pp, 0), shiftR = Lr - layerLevel(pp, 1);
-      float decScale = hasA && hasB ? std::exp(logDecay - std::log(charDecay(pp))) : 1.f;
+      float decScale = hasA && hasB ? std::exp(logDecay - std::log(charDecay(D, pp))) : 1.f;
       // the soft pedal's swell-back follows the partial's prompt sound: its loudest mode's decay
       if (unaStr > 0) unaExtra = kUnaRate;
       // Unison spreads the modes from where the partial rings, not from their mean at the strike:
@@ -2375,31 +2404,31 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       {
         float wSum = 0, wOff = 0;
         for (int j = P.fm; j < P.fm + P.nm; ++j) {
-          const auto& ML = pd::modeLevels[j];
+          const auto& ML = D.modeLevels[j];
           float ml = 0.01f * (ML[l0][0] + (ML[l0 + 1][0] - ML[l0][0]) * lf);
           float mr = 0.01f * (ML[l0][1] + (ML[l0 + 1][1] - ML[l0][1]) * lf);
-          float dec = std::min(pd::modes[j].decay * decScale, -0.3f);   // dB/s, negative
+          float dec = std::min(D.modes[j].decay * decScale, -0.3f);   // dB/s, negative
           // power from kUnisonCentreS on: 10^((level + decay·t)/10) / (|decay| · ln10/10)
           float w = (dbToGain(ml + dec * kUnisonCentreS) * dbToGain(ml + dec * kUnisonCentreS) +
                      dbToGain(mr + dec * kUnisonCentreS) * dbToGain(mr + dec * kUnisonCentreS)) / (-dec);
           wSum += w;
-          wOff += w * pd::modes[j].off;
+          wOff += w * D.modes[j].off;
         }
         centreNext = wSum > 1e-30f ? wOff / wSum : 0.f;
       }
       for (int j = P.fm; j < P.fm + P.nm; ++j) {
-        const auto& ML = pd::modeLevels[j];
+        const auto& ML = D.modeLevels[j];
         float ml = 0.01f * (ML[l0][0] + (ML[l0 + 1][0] - ML[l0][0]) * lf) + shiftL;
         float mr = 0.01f * (ML[l0][1] + (ML[l0 + 1][1] - ML[l0][1]) * lf) + shiftR;
         if (std::max(ml, mr) < cut) continue;
-        float ph0 = pd::modePhases[j][layerNear][0] * kPhaseStep;
-        float sp = pd::modePhases[j][layerNear][1] * kPhaseStep - ph0;
+        float ph0 = D.modePhases[j][layerNear][0] * kPhaseStep;
+        float sp = D.modePhases[j][layerNear][1] * kPhaseStep - ph0;
         if (flip != 0) ph0 += flip;
         float g0 = dbToGain(ml), g1 = dbToGain(mr);
         float a = std::sqrt(0.5f * (g0 * g0 + g1 * g1));
         int at = count;
         tagNext = static_cast<short>(j + 1);
-        add(a, pd::modes[j].decay * decScale, rat, pd::modes[j].off, ph0, dmp, g0 / a, g1 / a, sp, onset);
+        add(a, D.modes[j].decay * decScale, rat, D.modes[j].off, ph0, dmp, g0 / a, g1 / a, sp, onset);
         tagNext = 0;
         if (keep > 0 && count > at) foldOld(j, at, old, fade);
       }
@@ -2458,9 +2487,9 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   // the strike as recorded, where the nearer measured key has one: its response, at the level
   // measured for this layer, mic and window, blended between the two keys where both have one
   int kn = s.w < 0.5f ? s.a : s.b, ko = kn == s.a ? s.b : s.a;
-  int si = pd::strikeIndex[kn];
+  int si = D.strikeIndex[kn];
   if (si >= 0) {
-    int so = pd::strikeIndex[ko];
+    int so = D.strikeIndex[ko];
     float wo = kn == s.a ? s.w : 1.f - s.w;   // the other key's weight
     auto at = [&](const short (&L)[16][2][2], int mic, int win) {
       return 0.01f * (L[l0][mic][win] + (L[l0 + 1][mic][win] - L[l0][mic][win]) * lf);
@@ -2474,13 +2503,14 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     p.on = true;
     p.damped = false;
     p.index = si;
-    p.step = static_cast<float>(pd::kStrikeRate) / sr;
-    p.pos = -static_cast<float>(pd::strikeStart[si]);
+    p.src = vd;
+    p.step = static_cast<float>(D.strikeRate) / sr;
+    p.pos = -static_cast<float>(D.strikeStart[si]);
     p.env = 1;
     p.envMul = 1;
     // brightness: the felt's, a first-order high shelf with its gain for this layer
-    float shelfDb = 0.01f * (pd::strikeShelf[si][l0] + (pd::strikeShelf[si][l0 + 1] - pd::strikeShelf[si][l0]) * lf);
-    float g = dbToGain(shelfDb), K = std::tan(0.5f * kTwoPi * std::min(pd::strikeFc[si], 0.45f * sr) / sr);
+    float shelfDb = 0.01f * (D.strikeShelf[si][l0] + (D.strikeShelf[si][l0 + 1] - D.strikeShelf[si][l0]) * lf);
+    float g = dbToGain(shelfDb), K = std::tan(0.5f * kTwoPi * std::min(D.strikeFc[si], 0.45f * sr) / sr);
     p.b0 = (g + K) / (1 + K);
     p.b1 = (K - g) / (1 + K);
     p.a1 = (K - 1) / (1 + K);
@@ -2537,12 +2567,12 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       p.x1[mic] = p.y1[mic] = 0;
       float gw[2];
       for (int win = 0; win < 2; ++win) {
-        float db = at(pd::strikeGain[si], mic, win);
+        float db = at(D.strikeGain[si], mic, win);
         if (so >= 0) {   // between two keys with a response: the level blended, the nearer key's response
-          float own = at(pd::strikeLevels[si], mic, win);
-          db += (own + (at(pd::strikeLevels[so], mic, win) - own) * wo) - own;
+          float own = at(D.strikeLevels[si], mic, win);
+          db += (own + (at(D.strikeLevels[so], mic, win) - own) * wo) - own;
         }
-        gw[win] = dbToGain(db + hg) * pd::strikeScale[si];
+        gw[win] = dbToGain(db + hg) * D.strikeScale[si];
       }
       p.g1[mic] = gw[0];
       p.g2[mic] = gw[1];
@@ -2554,19 +2584,19 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
     if (synth.bands[bd].norm == 0) continue;
     for (int mic = 0; mic < 2; ++mic) {
       auto lvl = [&](int k) {
-        const auto& L = pd::noiseLevels[k];
+        const auto& L = D.noiseLevels[k];
         return 0.01f * (L[l0][mic][bd] + (L[l0 + 1][mic][bd] - L[l0][mic][bd]) * lf);
       };
       float db = lvl(s.a) + (lvl(s.b) - lvl(s.a)) * s.w + hg;
-      float drop = pd::noiseDrop[s.a][bd] + (pd::noiseDrop[s.b][bd] - pd::noiseDrop[s.a][bd]) * s.w;
+      float drop = D.noiseDrop[s.a][bd] + (D.noiseDrop[s.b][bd] - D.noiseDrop[s.a][bd]) * s.w;
       float second = dbToGain(drop);
       if (db > -110) {
         nzEnv[mic][bd] += dbToGain(db) * synth.bands[bd].norm * (1 - second);
         nzEnv2[mic][bd] += dbToGain(db) * synth.bands[bd].norm * second;
       }
     }
-    float dec = pd::noiseDecay[s.a][bd] + (pd::noiseDecay[s.b][bd] - pd::noiseDecay[s.a][bd]) * s.w;
-    float dec2 = pd::noiseDecay2[s.a][bd] + (pd::noiseDecay2[s.b][bd] - pd::noiseDecay2[s.a][bd]) * s.w;
+    float dec = D.noiseDecay[s.a][bd] + (D.noiseDecay[s.b][bd] - D.noiseDecay[s.a][bd]) * s.w;
+    float dec2 = D.noiseDecay2[s.a][bd] + (D.noiseDecay2[s.b][bd] - D.noiseDecay2[s.a][bd]) * s.w;
     nzMul[bd] = std::pow(10.f, dec * 0.05f / sr);
     nzMul2[bd] = std::pow(10.f, dec2 * 0.05f / sr);
     nzDec2[bd] = dec2;
@@ -2584,7 +2614,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       float pw[2];
       for (int mic = 0; mic < 2; ++mic) {
         auto lvl = [&](int k) {
-          const auto& L = pd::bodyLevels[k];
+          const auto& L = D.bodyLevels[k];
           return 0.01f * (L[l0][mic][bd] + (L[l0 + 1][mic][bd] - L[l0][mic][bd]) * lf);
         };
         float db = lvl(s.a) + (lvl(s.b) - lvl(s.a)) * s.w + bg;
@@ -2592,7 +2622,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       }
       pl[bd] = pw[0];
       pr[bd] = pw[1];
-      dec[bd] = pd::bodyDecay[s.a][bd] + (pd::bodyDecay[s.b][bd] - pd::bodyDecay[s.a][bd]) * s.w;
+      dec[bd] = D.bodyDecay[s.a][bd] + (D.bodyDecay[s.b][bd] - D.bodyDecay[s.a][bd]) * s.w;
     }
     if (vGain != 1.f)   // the body's ring is the synth's: it takes the note's level here
       for (int bd = 0; bd < pd::kNoiseBands; ++bd) { pl[bd] *= vGain * vGain; pr[bd] *= vGain * vGain; }
@@ -2747,10 +2777,11 @@ void PianoVoice::release() {
 }
 
 void PianoVoice::updatePoles(float pitchHz, float sustainScale, float unisonScale, float dampMul, float gamma) {
+  const pd::Instrument& D = *vd;
   float nyq = 0.47f * sr;
   // the residual ring after the damper's fall: a total rate, so each component gets what its own
   // decay lacks of it (none where it already fades faster)
-  float ring = pd::damperRing[std::clamp(note - 21, 0, 87)];
+  float ring = D.damperRing[std::clamp(note - 21, 0, 87)];
   for (int i = 0; i < count; ++i) {
     bool pp = prepared && !freeStr[i];
     float f = (pp ? pitchHz * ratio[i] * prepRatio[pnum[i]] : pitchHz * ratio[i]) + centre[i] +
@@ -2855,6 +2886,7 @@ void PianoVoice::cull() {
 }
 
 void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
+  const pd::Instrument& D = *vd;
   if (arpVoice && !damped && note >= 0) synth.arpUp[note & 127] = true;   // holds its damper up
   struckFrom = -1;
   if (pending) {
@@ -2897,10 +2929,10 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     int k = std::clamp(note - 21, 0, 87);
     float dt = static_cast<float>(out.frames) / sr;
     relS += dt;
-    if (dStage == 0 && relS * 1000.f >= pd::damperDelayMs[k]) dStage = 1;
+    if (dStage == 0 && relS * 1000.f >= D.damperDelayMs[k]) dStage = 1;
     else if (dStage == 1) {
       fallDb += dampRate * dampMul * dt;
-      if (fallDb >= pd::damperDepth[k]) dStage = 2;
+      if (fallDb >= D.damperDepth[k]) dStage = 2;
     }
   }
   if (dStage == 0) dampMul = 0;
@@ -3027,22 +3059,23 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
 }
 
 void PianoVoice::renderStrikes(Buffer& out, int frames, float damperDbPerS) {
-  constexpr float kCross0 = 0.03f * pd::kStrikeRate, kCross1 = 0.05f * pd::kStrikeRate;
   bool any = false;
   for (StrikePlay& p : plays) {
     if (!p.on) continue;
+    const pd::Instrument& src = *p.src;   // the piano it was struck on
+    const float kCross0 = 0.03f * src.strikeRate, kCross1 = 0.05f * src.strikeRate;
     if (dStage >= 1 && damperDbPerS > 0 && !p.damped) {   // the damper has landed: what's left of the strike stops with the strings
       p.damped = true;
       p.envMul = std::pow(10.f, -damperDbPerS * 0.05f / sr);
     }
-    const short* dl = pd::strikeData[p.index][0];
-    const short* dr = pd::strikeData[p.index][1];
+    const short* dl = src.strikeDataOf(p.index, 0);
+    const short* dr = src.strikeDataOf(p.index, 1);
     for (int i = 0; i < frames; ++i) {
       float pos = p.pos;
       p.pos += p.step;
       if (pos < 0) continue;
       int j = static_cast<int>(pos);
-      if (j + 1 >= pd::kStrikeLen || p.env < 1e-5f) {
+      if (j + 1 >= src.strikeLen || p.env < 1e-5f) {
         p.on = false;
         break;
       }

@@ -32,7 +32,7 @@ than 15 %, up to four.
 The modes are written into salamander.json's partials ("modes"), beside the older fields, which
 the engine no longer uses where modes exist.
 
-    python3 -I tools/analyze_modes.py <Salamander dir> tools/salamander.json [keys] [--procs 2]
+    python3 -I tools/analyze_modes.py <recordings dir> tools/salamander.json [keys] [--procs 2]   # or iowa
 
 Each key's result is kept in <tmp>/piano-modes/<key>.json, so an interrupted run picks up where it
 stopped; delete that folder after changing this script.
@@ -50,6 +50,7 @@ from scipy.optimize import least_squares
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze as A  # noqa: E402
+import piano_source  # noqa: E402
 
 SR = 48000
 DEBUG = False
@@ -200,7 +201,8 @@ def fit_partial(layers, f, T, tau, d, f0, hint=None, legacy=None):
     if not meta:
         return None
     prob_all = Problem(ts, zs, ws, L, taus, ds)
-    sub = [i for i, v in enumerate(meta) if v + 1 in FIT_LAYERS] or list(range(len(meta)))
+    fit_layers = FIT_LAYERS if A.LAYERS == 16 else range(1, A.LAYERS + 1)   # a piano with few layers: all
+    sub = [i for i, v in enumerate(meta) if v + 1 in fit_layers] or list(range(len(meta)))
     pick = [2 * i + c for i in sub for c in (0, 1)]
     prob = Problem([ts[j] for j in pick], [zs[j] for j in pick], [ws[j] for j in pick], L,
                    [taus[j] for j in pick], [ds[j] for j in pick])
@@ -391,34 +393,38 @@ def cancelling(modes, t=0.05):
 def onset_for(onsets, key):
     o = onsets.get(key)
     if not o:
-        return [0.004] * 16, [0.002] * 16
+        return [0.004] * A.LAYERS, [0.002] * A.LAYERS
     good = [t for t, e in zip(o["tau"], o["err"]) if e < 0.25]
     tau = float(np.clip(np.median(good) if good else np.median(o["tau"]), 0.001, 0.015))
     d = [dl if e < 0.25 else 0.002 for dl, e in zip(o["delay"], o["err"])]
-    return [tau] * 16, d
+    return [tau] * A.LAYERS, d
 
 
 def analyze_key(job):
     root, k, onsets = job
-    cache = Path(tempfile.gettempdir()) / "piano-modes" / f"{k['key']}.json"
+    S = piano_source.open_source(root)
+    A.use(S)
+    # the Salamander's cache keeps its old place, so a fit already made there is used
+    cache = Path(tempfile.gettempdir()) / "piano-modes" / ("" if S.name == "salamander" else S.name) / f"{k['key']}.json"
     if cache.exists():
         r = json.load(open(cache))
         return k["key"], {int(n): v for n, v in r.items()}
-    key, out = analyze_key_(root, k, onsets)
-    cache.parent.mkdir(exist_ok=True)
+    key, out = analyze_key_(S, k, onsets)
+    cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
     return key, out
 
 
-def analyze_key_(root, k, onsets):
+def analyze_key_(S, k, onsets):
     name = k["name"]
-    layers = [A.load(root / "Samples" / f"{name}v{v}.flac") for v in range(1, A.LAYERS + 1)]
+    layers = [S.load(k["key"], v) for v in range(1, A.LAYERS + 1)]
     tau, d = onset_for(onsets, k["key"])
     # where each partial really is: a partial heterodyned a few Hz off its peak is seen only through
     # the window's skirt (C1's 15th partial is 7 Hz, 25 cents, above the stiff-string line).
     # analyze.py found the treble's from the first 0.3 s (A5 up); below, from a long spectrum here.
-    L_ = min(len(x) for x, _ in layers[-4:])
-    mono = sum(x[:L_].mean(1) for x, _ in layers[-4:])
+    loud = [layers[v - 1] for v in S.loud_layers]
+    L_ = min(len(x) for x, _ in loud)
+    mono = sum(x[:L_].mean(1) for x, _ in loud)
     fnew, measured = ({}, {}) if k["key"] >= 81 else refine_long(mono, k["f0"], k["partials"])
     out = {}
     for p in k["partials"]:
@@ -465,7 +471,9 @@ def analyze_key_(root, k, onsets):
 
 
 def main():
-    root, path = Path(sys.argv[1]), Path(sys.argv[2])
+    root, path = sys.argv[1], Path(sys.argv[2])
+    S = piano_source.open_source(root)
+    A.use(S)
     args = sys.argv[3:]
     procs = 2
     if "--procs" in args:
@@ -474,7 +482,7 @@ def main():
         args = args[:i] + args[i + 2:]
     data = json.load(open(path))
     keys = [int(x) for x in args[0].split(",")] if args else [k["key"] for k in data["keys"]]
-    opath = path.parent / "salamander_onset.json"
+    opath = path.parent / f"{path.stem}_onset.json"
     onsets = {o["key"]: o for o in json.load(open(opath))["keys"]} if opath.exists() else {}
     jobs = [(root, k, onsets) for k in data["keys"] if k["key"] in keys]
     with Pool(procs) as pool:
@@ -485,7 +493,7 @@ def main():
         # every partial where it really is, modes or not (one left at the stiff-string line can sit
         # on a neighbour's peak in the bass, and double it)
         if k["key"] < 81:
-            layers = [A.load(root / "Samples" / f"{k['name']}v{v}.flac") for v in range(13, A.LAYERS + 1)]
+            layers = [S.load(k["key"], v) for v in S.loud_layers]
             L_ = min(len(x) for x, _ in layers)
             fnew, _ = refine_long(sum(x[:L_].mean(1) for x, _ in layers), k["f0"], k["partials"])
         else:

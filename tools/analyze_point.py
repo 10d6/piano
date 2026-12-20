@@ -128,8 +128,11 @@ def name(key):
 
 
 def main():
+    global LAYERS
     model = json.load(open(sys.argv[1]))
-    fits = {k["key"]: fit_key(k) for k in model["keys"]}
+    if model.get("virtual"):   # fewer layers than the Salamander's: those at the same engine layers or louder
+        LAYERS = [i for i, v in enumerate(model["virtual"]) if v >= LAYERS[0]]
+    fits = {k["key"]: fit_key(k, LAYERS) for k in model["keys"]}
     kept = {key: f for key, f in fits.items() if f and f["explained"] >= MIN_EXPLAINED and f["partials"] >= MIN_PARTIALS and f["spread"] <= MAX_SPREAD}
     keys = [k["key"] for k in model["keys"]]
     by_key = {k["key"]: k for k in model["keys"]}
@@ -142,7 +145,7 @@ def main():
             x, eps, src = f["x"], eps_bass, "measured"
         else:
             x, eps, src = x_bass, DESIGN_DEPTH, "design"
-        lift = {str(n): round(v, 1) for n, v in lifts(by_key[key]).items()} if key in kept else {}
+        lift = {str(n): round(v, 1) for n, v in lifts(by_key[key], LAYERS).items()} if key in kept else {}
         out.append({"key": key, "x": round(float(x), 5), "eps": eps, "source": src, "lift": lift, "fit": f})
         tail = (f"fit x {100 * f['x']:5.2f} %, ε {f['eps']:.2f}, explains {100 * f['explained']:3.0f} % "
                 f"({f['rms_flat']:.1f} → {f['rms_comb']:.1f} dB over {f['partials']} partials), layers' spread {100 * f['spread']:.2f}") if f else "no fit"

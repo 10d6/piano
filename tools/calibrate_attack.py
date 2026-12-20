@@ -14,7 +14,7 @@ away), fading at 100 dB/s, so it changes the strike and is gone within a few ten
 layer and band), which make_header.py applies. Run after choose_modes.py; then make_header.py,
 build, and repeat (two or three passes).
 
-    python3 -I tools/calibrate_attack.py <Salamander dir> build/piano_render tools/salamander.json
+    python3 -I tools/calibrate_attack.py <recordings dir> build/piano_render tools/salamander.json   # or iowa
 """
 import json
 import sys
@@ -43,20 +43,22 @@ def bands(x, sr):
 
 def main():
     sal, tool, path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    M.use(sal)
+    nl = M.SRC.layers
     data = json.load(open(path))
     for k in data["keys"]:
         if k["key"] > LAST_KEY:
             continue
-        adj = np.array(k.get("attack_adjust") or [[0.0] * len(BANDS)] * 16)
+        adj = np.array(k.get("attack_adjust") or [[0.0] * len(BANDS)] * nl)
         corr = {}
-        for layer in LAYERS:
+        for layer in M.layers(LAYERS):
             rec = bands(M.recording(sal, k["key"], layer), 48000)
             mod = bands(M.note(tool, k["key"], M.layer_vel(layer), 0.1), 48000)
             d = rec - mod
             d[rec < rec.max() - 40] = 0.0          # bands too quiet to matter or to measure
-            corr[layer - 1] = np.clip(d, -6, 6)
+            corr[M.measured(layer) - 1] = np.clip(d, -6, 6)
         xs = sorted(corr)
-        for v in range(16):
+        for v in range(nl):
             c = np.array([np.interp(v, xs, [corr[x][b] for x in xs]) for b in range(len(BANDS))])
             adj[v] = np.clip(adj[v] + STEP * c, -12, 12)
         k["attack_adjust"] = adj.round(2).tolist()

@@ -4,7 +4,7 @@ its partials (the knock, then its slower part) against the recording, and correc
 two stages per key and octave band. Run after analyze_noise.py and make_header.py, then rebuild
 and repeat (two or three passes settle it):
 
-    python3 -I tools/calibrate_noise.py <Salamander dir> build/piano_render tools/salamander_noise.json
+    python3 -I tools/calibrate_noise.py <recordings dir> build/piano_render tools/salamander_noise.json   # or iowa
 
 The fits in analyze_noise.py read the noise from frames that are long next to a top key's knock,
 and through partials whose skirts the model doesn't hold; measuring the result the way it is
@@ -41,7 +41,7 @@ def between(x, key, t0, t1):
     L = len(seg)
     sp = np.mean([np.abs(np.fft.rfft(seg[:, m] * np.hanning(L))) ** 2 for m in range(2)], 0) / (0.375 * L * L / 2)
     f = np.fft.rfftfreq(L, 1 / 48000)
-    hum = (np.abs(f - 50 * np.round(f / 50)) < 2.5) & (f < 1000)
+    hum = (np.abs(f - M.HUM * np.round(f / M.HUM)) < 2.5) & (f < 1000)
     for b, lo in enumerate(AB.BANDS):
         if 2 * lo <= 0.9 * key["f0"]:
             p[b] = sp[(f >= lo) & (f < 2 * lo) & ~hum].sum()
@@ -50,10 +50,11 @@ def between(x, key, t0, t1):
 
 def main():
     sal, render, path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-    model = {k["key"]: k for k in json.load(open(M.TOOLS / "salamander.json"))["keys"]}
+    M.use(sal)
+    model = M.model()
     nz = json.load(open(path))
     # keys with a recorded strike (tools/analyze_strike.py, A2 up) don't play the band noise
-    sp = M.TOOLS / "salamander_strike.npz"
+    sp = M.TOOLS / f"{M.SRC.name}_strike.npz"
     recorded = {int(x) for x in np.load(sp)["keys"]} if sp.exists() else set()
     for k in nz["keys"]:
         key = model[k["key"]]
@@ -65,7 +66,7 @@ def main():
         # frequency resolution (the same rule as analyze_noise.between_ratio); below the fundamental
         # there are no partials, so those bands are measured on every key from A2 up
         sep = [2 * max(4.0 / (t1 - t0), 0.04 * key["f0"], 6.0) <= 0.35 * key["f0"] for (t0, t1), _ in STAGES]
-        for layer in LAYERS:
+        for layer in M.layers(LAYERS):
             if k["key"] < min(lo for _, lo in STAGES):
                 break
             rec = M.recording(sal, k["key"], layer)

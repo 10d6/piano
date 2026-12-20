@@ -18,6 +18,13 @@ Every script takes `--render PATH` (default `build/piano_render`) and `--sal DIR
 by layer (the As Recorded velocity map), so a recorded layer's middle velocity
 plays that layer.
 
+`--sal` can be another piano's recordings (`tools/piano_source.py`; the Steinway B's are
+instrument-research's `audio/iowa_mis/piano`): the renders then play that piano (`tone.piano`)
+and take back its level offset, and layers are numbered as the engine's (1-16), each answered by
+the piano's nearest measured layer (docs/MODEL.md, Other pianos). `mechanics.py` and `dampers.py`
+measure the Salamander's own release, pedal and `harm*` recordings only. Today's values for the
+Steinway B: docs/TESTING.md, The other pianos.
+
 | Script | Question | Healthy (today's values: docs/TESTING.md) |
 |---|---|---|
 | `perceptual.py` | **How different does it sound?** A perceptual distance from a model of the ear (ERB filterbank, loudness, ~1 dB tolerance) in the attack, early sound and sustain, against the distance between neighbouring recorded layers. The first number to look at; validated on the history (`validate_perceptual.py`) and a listening test (`../listen/`). `--compare a.json b.json` shows two runs side by side. | median well under ~15 %; the yardstick (one layer apart) is ~5 % |

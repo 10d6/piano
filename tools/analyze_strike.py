@@ -38,6 +38,8 @@ layer).
 
     python3 -I tools/analyze_strike.py ../salamander build/piano_render tools/salamander.json \\
         tools/salamander_strike.npz
+    (another piano's: its recordings, tools/iowa.json, tools/iowa_strike.npz; its response is its
+    loudest layer, ff for the Iowa piano: piano_source's strike_layer)
 
 The response is an excerpt of the Salamander recordings (CC BY 3.0, Alexander Holm): the
 attribution in README covers it.
@@ -96,7 +98,8 @@ def notch_mask(n, fs, width, hum=False):
         d = np.abs(f - fc)
         g *= np.where(d < width, 0.0, np.where(d < width + edge, 0.5 - 0.5 * np.cos(np.pi * (d - width) / edge), 1.0))
     if hum:
-        g[(np.abs(f - 50 * np.round(f / 50)) < 2.5) & (f < 1000)] = 0
+        import common as M
+        g[(np.abs(f - M.HUM * np.round(f / M.HUM)) < 2.5) & (f < 1000)] = 0
     return g
 
 
@@ -190,7 +193,7 @@ def engine_start(tool, key):
     before the render's start (the engine's partials rise within the first 2 ms): then negative,
     and the response's first samples are skipped."""
     import common as M
-    y, sr = M.render(tool, [{"t": 0, "on": key, "vel": M.layer_vel(REF_LAYER)}], 0.5,
+    y, sr = M.render(tool, [{"t": 0, "on": key, "vel": M.layer_vel(M.engine_layer(REF_LAYER))}], 0.5,
                      {"play.velmap": 1, "tone.hammer": -40, "tone.body": -40, "string.resonance": -40}, onset=False)
     assert sr == SR
     m = y.mean(1)
@@ -198,9 +201,12 @@ def engine_start(tool, key):
 
 
 def main():
+    global REF_LAYER
     import analyze_noise as AN
-    import compare as C
+    import common as M
     sal, tool, model_path, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+    M.use(sal)
+    REF_LAYER, nl = M.SRC.strike_layer, M.SRC.layers
     model = json.load(open(model_path))
     keys, data, scale, levels, gain, start, fcs, shelves = [], [], [], [], [], [], [], []
     for k in model["keys"]:
@@ -208,8 +214,8 @@ def main():
             continue
         fs, width = partial_freqs(k)
         res = []
-        for layer in range(1, 17):
-            rec, _ = C.load_rec(sal, k["key"], layer)
+        for layer in range(1, nl + 1):
+            rec = M.SRC.load(k["key"], layer)[0]        # the piano's own layers
             res.append(residual(rec, fs, width))
         ref = res[REF_LAYER - 1]
         # brightness: the shelf per layer, smoothed across the layers
@@ -219,11 +225,11 @@ def main():
         g = g - g[REF_LAYER - 1]
         # level: the recording's per layer, mic and window, smoothed; and the gain that takes the
         # shelved response there
-        lv = np.array([window_levels(r) for r in res])                  # (16, mic, window)
+        lv = np.array([window_levels(r) for r in res])                  # (layers, mic, window)
         for mic in range(2):
             for w in range(2):
                 lv[:, mic, w] = AN.smooth_layers(lv[:, mic, w])
-        gn = np.array([lv[i] - window_levels(shelf(ref, fc, g[i])) for i in range(16)])
+        gn = np.array([lv[i] - window_levels(shelf(ref, fc, g[i])) for i in range(nl)])
         pk = float(np.abs(ref).max()) or 1.0
         keys.append(k["key"])
         data.append(np.round(ref.T / pk * 32767).astype(np.int16))
@@ -234,8 +240,8 @@ def main():
         shelves.append(g)
         start.append(engine_start(tool, k["key"]))
         print(f"{k['name']}: start {start[-1] / SR * 1000:+.1f} ms, shelf {fc:.0f} Hz, layer 1 {g[0]:+.0f} dB, "
-              f"layer 16 {g[15]:+.0f} dB; level layer 1 {lv[0].mean() - lv[REF_LAYER - 1].mean():+.1f} dB, "
-              f"layer 16 {lv[15].mean() - lv[REF_LAYER - 1].mean():+.1f} dB", flush=True)
+              f"top layer {g[-1]:+.0f} dB; level layer 1 {lv[0].mean() - lv[REF_LAYER - 1].mean():+.1f} dB, "
+              f"top layer {lv[-1].mean() - lv[REF_LAYER - 1].mean():+.1f} dB", flush=True)
     np.savez_compressed(out, keys=np.array(keys), data=np.array(data), scale=np.array(scale),
                         levels=np.array(levels), gain=np.array(gain), fc=np.array(fcs), shelf=np.array(shelves),
                         start=np.array(start), rate=SR)

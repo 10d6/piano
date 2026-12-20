@@ -68,6 +68,9 @@ def target(sal, key, depth):
 
 def main():
     a = M.args(__doc__.splitlines()[0], lambda p: p.add_argument("--old"))
+    if M.SRC.name != "salamander":
+        print("the Salamander's harm* recordings only (other pianos borrow its mechanical noises and dampers)")
+        return
     keys = {k["name"]: k for k in json.load(open(M.TOOLS / "salamander.json"))["keys"]}
     dm = json.load(open(M.TOOLS / "salamander_dampers.json"))["keys"]
     f = lambda v: f"{v:6.1f}" if v is not None else "   end"
