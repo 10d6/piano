@@ -151,7 +151,7 @@ def dampers(x, freqs, f0):
     e = e[:int(end[0]) if len(end) else len(e)]
     t = np.arange(len(e)) * AD.HOP
     best = None
-    for d in range(0, min(int(0.15 / AD.HOP), len(e) - 12)):
+    for d in range(0, min(int(0.4 / AD.HOP), len(e) - 12)):   # an upright's can take 300 ms
         for k in range(d + 4, len(e) - 6, 2):
             td, tk = t[d], t[k]
             A = np.stack([-np.clip(t - td, 0, tk - td), -np.maximum(t - tk, 0)], 1)
@@ -191,13 +191,14 @@ def main():
 
     per_key = {}
     for r in rows:
-        if r["dyn"] not in S.DYN or not (folder / r["file"]).exists():
+        take = S.release_take(r["dyn"])
+        if take is None or not (folder / r["file"]).exists():
             continue
-        midi, layer = int(r["midi"]), S.DYN.index(r["dyn"]) + 1
+        midi, (layer, vel) = int(r["midi"]), take
+        vel /= 127
         near = min(keys, key=lambda k: abs(k["key"] - midi))
         x = load(folder / r["file"])
         freqs = partials(x, float(r["f0"]), near["B"])
-        vel = piano_source.LAYER_VEL[S.virtual[layer - 1]] / 127
         var, env = noise(x, freqs)
         dp = dampers(x, freqs, float(r["f0"]))
         # to a velocity-1.0 strike, at the engine's level for this piano, less what the engine adds
@@ -253,7 +254,8 @@ def main():
                             layers=len(per_key[k])))
     names = ("delay_ms", "delay_ms_loud", "fall", "fall_loud", "depth", "ring")
     tables = {n: smooth5([(s["key"], s[n]) for s in summary if s[n] is not None]) for n in names}
-    tables["layers"] = [S.virtual[soft - 1], S.virtual[loud - 1]]   # the engine layers they stand for
+    # the engine layers they stand for (a set with one release take per key: the same table twice)
+    tables["layers"] = [S.virtual[soft - 1], S.virtual[loud - 1]] if soft else [S.virtual[0], S.virtual[-1]]
     json.dump(dict(source=f"{S.source}: Releases/, measured here (method as instrument-research's "
                           "tools/analysis/piano_release.py, MIT)", tables=tables, keys=summary),
               open(damp_out, "w"), indent=1)

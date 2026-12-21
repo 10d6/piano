@@ -116,7 +116,7 @@ def releases(a):
     src = M.SRC
     model = M.model()
     audit = piano_source.research_dir() / "data" / "struck_string_measurements" / src.AUDIT.replace("_notes", "_release_notes")
-    rows = [r for r in csv.DictReader(open(audit)) if r["dyn"] in src.DYN and (a.sal / "Releases" / r["file"]).exists()]
+    rows = [r for r in csv.DictReader(open(audit)) if src.release_take(r["dyn"]) and (a.sal / "Releases" / r["file"]).exists()]
     tools = [("model", a.render)] + ([("old", a.old)] if a.old else [])
 
     def curve(x, freqs, f0):
@@ -136,13 +136,13 @@ def releases(a):
     print("partials 1-6 against key-up (dB) at " + " / ".join(f"{t:g}" for t in REL_TIMES) +
           " s: recording | " + " | ".join(n for n, _ in tools) + ";  noise model − recording, 62 Hz … 4 kHz")
     for r in sorted(rows, key=lambda r: (int(r["midi"]), r["dyn"])):
-        midi, layer = int(r["midi"]), src.DYN.index(r["dyn"]) + 1
+        midi = int(r["midi"])
         f0 = float(r["f0"])
         near = min(model.values(), key=lambda k: abs(k["key"] - midi))
         x = AR.load(a.sal / "Releases" / r["file"])
         freqs = AR.partials(x, f0, near["B"])
         rc, rn = curve(x, freqs, f0), noise(x, freqs)
-        vel = int(round(piano_source.LAYER_VEL[src.virtual[layer - 1]]))
+        vel = int(round(src.release_take(r["dyn"])[1]))
         line = [f"{midi:3d} {r['dyn']}  " + " ".join(f"{v:4.0f}" for v in rc)]
         reg = "A0-B2" if midi < 48 else "C3-B4" if midi < 72 else "C5-D#6"
         for n, tool in tools:
@@ -163,7 +163,7 @@ def releases(a):
         print(f"\n{n} − recording, median by register and layer (level at " + " / ".join(f"{t:g}" for t in REL_TIMES) + " s)")
         for reg in ("A0-B2", "C3-B4", "C5-D#6"):
             print(f"{reg:7s} " + "   ".join(f"{v}: " + " ".join("%+5.1f" % x for x in np.nanmedian(res[n]["by"][(reg, v)], axis=0))
-                                          for v in src.DYN if (reg, v) in res[n]["by"]))
+                                          for v in list(src.DYN) + list(src.RELEASE_DYN) if (reg, v) in res[n]["by"]))
         print(f"{n} − recording, median by register")
         for reg in ("A0-B2", "C3-B4", "C5-D#6"):
             c = np.nanmedian(res[n]["curve"][reg], axis=0)

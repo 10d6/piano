@@ -13,6 +13,7 @@ checked against the real piano.
 - [Other pianos](#other-pianos)
   - [The Steinway B (Iowa)](#the-steinway-b-iowa)
   - [The Kawai grand (VCSL)](#the-kawai-grand-vcsl)
+  - [The Knight upright (VCSL)](#the-knight-upright-vcsl)
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
@@ -157,7 +158,7 @@ Things to know about these recordings:
 
 ## Other pianos
 
-The engine plays any of three measured pianos (**Piano**, `tone.piano`, in Tone): each is a
+The engine plays any of four measured pianos (**Piano**, `tone.piano`, in Tone): each is a
 real instrument measured from its own recordings by the same pipeline, and every control, the
 creative additions included, works the same on each. The Salamander's Yamaha C5 is the default
 and stays bit-identical to the single-piano engine. The rest of this document describes the
@@ -278,11 +279,48 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
   the Salamander's pedal (not recorded) and its hammer surface.
 
 How close it is (`perceptual.py --sal <kawai>`, 30 keys × 4 layers, engine layers 4, 8, 12, 15):
-median **19.2 %** (bass 15.1, middle 14.9, C6 up 32.0; v1 25.1, v2 21.5, v3 17.4, v4 14.9), against 21.1 % before
+median **18.1 %** (bass 13.1, middle 14.4, C6 up 32.0; v1 25.0, v2 20.6, v3 16.2, v4 15.0), against 21.1 % before
 calibrating the noise and attack and recording the strike. The
 weakest: the treble's soft takes (E5-C8 at v1-v2, 40-230 %), short and near-silent in the sustain
 window, and the middle keys' sustain (C4, E4, A♯4: 20-60 %), where the per-layer description's beats
 don't line up with the takes'. The docs/TESTING.md table has the rest.
+
+### The Knight upright (VCSL)
+
+VCSL's Knight upright ("Upright Piano, Knight", sampled by Simon Dalzell of Ivy Audio for VSCO 2 Pro),
+CC0: 45 keys, whole tones from A0 to B7 and C8, at two layers, v1 and v2, at their natural levels (6-8
+dB apart), 44.1 kHz stereo, 50 Hz hum; the files are named an octave low, and instrument-research's
+audit (`piano_vcsl_upright_knight_notes.csv`) gives each its key (`piano_source.Knight`). Beside the
+notes are one release take per key and pedal-down and pedal-up takes.
+
+- **Keys.** The engine's 30 (`Knight.KEYS`): each grid key where recorded, else its whole-tone
+  neighbour a semitone up (C♯1 for C1, …, C♯3 for C3); nothing is missing or transposed. Below C3 the
+  body's ring is C♯3's (`make_header.py` takes the first measured key from C3).
+- **Layers.** v1 and v2 sit at engine layers 3 and 14; the soft and loud decay shapes are v1's and
+  v2's, the medium one both together. Unlike the Kawai's, its two layers fit shared modes well (1.0-2.3
+  dB from A0 to G5, against 2.6-6.6 dB for the per-layer description), so modes carry it to the top.
+- **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 9.97 dB. Its two layers are close,
+  so its dynamics are the narrowest of the four: rendered, it is as loud as the Yamaha at velocity
+  100-127 (−0.8 / +0.1 dB-equivalent), 3.3 louder at 70 and 7.4 louder at 40 (Dynamics widens that).
+- **Its own key release** (`tools/analyze_releases.py`, as the Kawai's): its 45 takes carry no velocity
+  ("v0"); their level at key-up matches v1's 1-2 s into the note as well as v2's 2-3 s, so they stand
+  for the velocity halfway (geometrically) between the layers' (`Knight.RELEASE_DYN`, a judgment: the
+  key noise's level rides on it, by the engine's release tracking). Its dampers are an old upright's
+  and weak: in the bass they land 60-150 ms after key-up and take 20-30 dB/s off, to only 7-8 dB under
+  key-up, after which the string rings on at 8-10 dB/s; from C3 they fall at 50-230 dB/s, 22-28 dB
+  deep, and ring on at 10-35 dB/s (instrument-research's own measure of these takes agrees: A0-E2 fall
+  −20 dB/s, 10 dB deep at 300 ms). So a released bass note rings on for several seconds, and random
+  fast passages need 12 s to fall silent (`stress.py --tail 12`), where the grands need 3. Against the
+  takes (`dampers.py`): within 6 dB to 0.3 s by register, the key noise within ~4 dB per band (the 62 Hz
+  band up to +6).
+- **Borrowed:** the Salamander's pedal noises (its own `Pedal/` takes aren't measured yet) and hammer
+  surface.
+- **Not modelled:** with dampers this weak, the recordings' other strings ring along far more than the
+  engine's free strings do (`freestrings.py`: 64 dB weak, against 38 on the Kawai).
+
+How close it is (`perceptual.py --sal <knight>`, 30 keys × 2 layers, engine layers 4 and 15): median
+**9.7 %** (bass 8.8, middle 8.0, C6 up 17.4; v1 11.6, v2 8.0), the closest of the three other pianos.
+The weakest: the top keys at v1 (G7, A7, C8: 34-40 %). The docs/TESTING.md table has the rest.
 
 ### The top keys' pitch and stiffness
 
@@ -904,7 +942,7 @@ What's measured, from the Salamander's `harm*` samples (the sfz's "release strin
 **The Kawai's own** (`tools/analyze_releases.py`, from its 79 release recordings, which start at key-up
 with the string ringing, on the notes' recording chain). Per take, the engine's own damper is fitted
 to partials 1-6 power-summed (least squares over a grid of landings and knees): level held until the
-landing, a fall to `damperDepth` below key-up, then the residual ring. The landing and fall depend on
+landing (searched to 400 ms), a fall to `damperDepth` below key-up, then the residual ring. The landing and fall depend on
 the strike in the bass: a loud A0-B2 (v4) holds 60-120 ms and falls at 137-182 dB/s, a soft one (v2)
 lands within 20 ms and falls at 192-274 dB/s; above C3 they hardly do (up to 50 ms at C3, ~0-10 ms
 from C4; 182-311 dB/s). So the Kawai stores both (`damperDelayMs`/`damperFall` for v2,
@@ -2055,7 +2093,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
-| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL) (Other pianos, above) |
+| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL) (Other pianos, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

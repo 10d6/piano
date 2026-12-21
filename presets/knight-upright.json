@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Knight Upright", "params": {"tone.piano": 3, "space.type": 0, "space.room": 18, "space.predelay": 4, "space.lowcut": 90} }
