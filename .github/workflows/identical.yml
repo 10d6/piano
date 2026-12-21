@@ -1,0 +1,62 @@
+name: Identical renders
+
+# Every PR's renders against its base branch's, byte for byte (tools/identical.sh): defaults
+# stay the measured piano, one piano's change leaves the others alone, speed changes change
+# nothing. A PR meant to change the sound carries the `sound-change` label: the job then lists
+# what differs (the review) and passes. Also every PR: the plain path (-DPIANO_SIMD_SCALAR)
+# against the SIMD build.
+#
+# Kept apart from ci.yml (generated from synthkit's template), and run on label changes too,
+# without rerunning the plugin builds.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: identical-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  identical:
+    name: Renders identical to the base branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the PR (merged into its base)
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          path: head
+      - name: Check out the base branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          submodules: recursive
+          path: base
+      - run: head/synthkit/tools/ci/deps.sh native
+      - name: Build the PR, the base and the PR's plain path
+        id: build
+        run: |
+          cmake -S head -B head/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build head/build --target piano_render
+          cmake -S base -B base/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build base/build --target piano_render
+          cmake -S head -B head/build-scalar -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-DPIANO_SIMD_SCALAR
+          cmake --build head/build-scalar --target piano_render
+      - name: Against the base branch
+        env:
+          ALLOW: ${{ contains(github.event.pull_request.labels.*.name, 'sound-change') && '--allow-diff' || '' }}
+        run: |
+          head/tools/identical.sh $ALLOW base base/build/piano_render head head/build/piano_render out/base \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: The plain path against SIMD
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          IDENTICAL_TITLE: The plain path (-DPIANO_SIMD_SCALAR) against the SIMD build
+        run: |
+          head/tools/identical.sh head head/build/piano_render head head/build-scalar/piano_render out/scalar \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"

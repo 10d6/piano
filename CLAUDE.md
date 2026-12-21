@@ -45,10 +45,15 @@ updates the numbers it changes, in the one place they live.
 
 ## Invariants: check with `cmp`
 
+- **CI checks it**: `.github/workflows/identical.yml` runs `tools/identical.sh` on every PR, the
+  PR's renders against its base branch's and its `-DPIANO_SIMD_SCALAR` build against its SIMD one
+  (docs/TESTING.md, Renders stay identical). A PR meant to change the sound gets the
+  `sound-change` label, and its list of differing renders is the review: only what the change
+  should reach may differ. Run it locally before pushing (main built in a worktree), not against
+  renders saved from an older main.
 - **Defaults are the measured piano, bit for bit.** Every control that departs from it (the list
   is in docs/TESTING.md, Controls that change the model) must render byte-identical at its
-  default against the previous build. A change to one piano leaves the others bit-identical: `cmp`
-  every `--check` WAV against a worktree build of main, not renders saved from an older main.
+  default. A change to one piano leaves the others bit-identical.
 - **Generated headers are never edited by hand**: `src/PianoData.h`/`PianoStrike.h` (the
   Salamander) and `src/<Name>Data.h`/`<Name>Strike.h` come from `tools/make_header.py`. The
   Salamander's committed headers were converted from the single-piano ones, not regenerated
@@ -57,9 +62,9 @@ updates the numbers it changes, in the one place they live.
 - **Speed changes are bit-identical.** The inner loops are explicit SIMD (`src/Simd.h`: the voice's
   partials, the sympathetic bank, the body's band noise, the reverb's network; docs/MODEL.md, The
   partials). They do the scalar code's operations in its order (lane sums as pairs, a − b as
-  a + b · (−1) only where that is the same number, no fused multiply-adds). `cmp` all of
-  `--check`'s WAVs, renders at `--block` 1, 7, 37 and `--sr 44100` (the leftover-sample paths),
-  and a `-DPIANO_SIMD_SCALAR` build. Profile with `perf` (`linux-tools-generic`; `--call-graph
+  a + b · (−1) only where that is the same number, no fused multiply-adds). `tools/identical.sh`
+  covers `--check`'s WAVs, renders at `--block` 1, 7, 37 and `--sr 44100` (the leftover-sample
+  paths), and the `-DPIANO_SIMD_SCALAR` build. Profile with `perf` (`linux-tools-generic`; `--call-graph
   dwarf`). Builds default to Release (CMakeLists.txt): an unoptimised page is 5-6× slower, so
   never report `bench-web.cjs` from one. Lesson: interleaving more voice lanes (16 a pass) gained
   nothing; the voice loop is bound by its shuffles, not latency.
@@ -383,4 +388,7 @@ cmake -S . -B build-plugin -G Ninja -DSYNTHKIT_PLUGIN=ON -DSYNTHKIT_WEB_UI_DIR=$
 Every PR: native checks, the browser page (Chromium test + browser-vs-native
 comparison), a Pages preview linked on the PR, and plugin builds for Windows,
 macOS and Linux (plugin check, pluginval, auval) with a zip per OS. A `v*` tag
-publishes a release. The steps live in `synthkit/tools/ci/`.
+publishes a release. The steps live in `synthkit/tools/ci/` (`ci.yml` is
+generated from synthkit's template). This repo's own workflow,
+`identical.yml`, compares the renders with the base branch's (above,
+Invariants); it reruns when the `sound-change` label is added or removed.
