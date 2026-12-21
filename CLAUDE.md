@@ -71,7 +71,12 @@ from CI at milestones.
   (`level_db`, `tools/level_piano.py`: as loud by ear as the Salamander's layer 16, median key;
   matching summed partial power left it 2-3 dB quiet, which the owner heard) is taken back by the
   tools. Its weak bass fundamental is the piano's and the recording's, not a fault (MODEL.md). A new piano: MODEL.md, Adding a
-  piano; its licence mustn't add conditions beyond CC BY.
+  piano (audit the recordings first: mislabelled, normalised, separate-take and short takes all
+  turned up; choose the 30 keys by checking for outlier recordings, since a key between measured ones
+  plays the nearer one's modes); its licence mustn't add conditions beyond CC BY. When the owner
+  hears something wrong, measure the recording and the model on the same quantity first (MODEL.md,
+  When the owner hears something wrong): of three reports, one was the sample, one an engine fault,
+  one the key choice.
 - **Work against the perceptual distance** (`tools/measure/perceptual.py`, docs/TESTING.md):
   it agrees with the owner's ears on 7 of 8 fixes in the history and with two blind listening
   tests (rank correlation −0.59; −0.78 for the recorded strike). Use it on a branch instead of asking the owner to listen;
