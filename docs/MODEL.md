@@ -2175,6 +2175,17 @@ makes the piano right in one (Voices, dampers and the rest: a note's level; Spac
   single voice's demo at about 14× and the pedalled glissando at about 4.4×; an earlier figure of
   1.2× came from a build without optimisation. Layers were judged for the plugin on that figure:
   worth trying again in the browser. (The kit's browser benchmark can't play a multi yet.)
+- **Counter** (`sk.counter`, the kit's, API.md §4): *Counter Voice* (Above, −4 dB), *Counter Bass*
+  (Below, transposed −12, −2 dB) and *Counter Melody* (Melody, transposed +12, −2 dB), each a
+  second Grand over the whole keyboard, the two panned 20 % apart from the centre, in C major. The
+  second voice strikes other keys than the first, so its keys' noise and its strings' halo aren't
+  doubles and stay on; only its Pedal is off. Native speed (their tests, 48 kHz): 29-35× realtime.
+- **Linked controls** (`links` in `synth.json`, API.md §5b): Strike Point, Sustain and Unison by
+  default, and 23 more to add. Left out on purpose: Piano and other choices of kind; Key & Pedal,
+  Pedal and Resonance, which layered voices turn down for themselves; Soft Pedal (CC67 reaches
+  every voice already). A link sets the parameter, so a linked multi renders byte for byte as one
+  with the same values in its patches. The list's order is permanent: each is a host parameter
+  (`mix.link.<id>`); add only at its end.
 - **Start-up**: eight engines are prepared whether or not they're in use, and memory grows with
   them (about 108 MB resident natively, against 20 for one piano); the reverb's spaces are shared
   between them (Space, above), so eight take 0.26 s.

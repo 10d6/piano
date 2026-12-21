@@ -1,0 +1,51 @@
+{
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "piano",
+  "name": "Counter Bass",
+  "master": {
+    "scale": "Major",
+    "key": 0
+  },
+  "parts": [
+    {
+      "patch": {
+        "synthkit": 1,
+        "synth": "piano",
+        "patchVersion": 2,
+        "name": "Grand",
+        "params": {
+          "sk.pan": -0.2
+        }
+      }
+    },
+    {
+      "patch": {
+        "synthkit": 1,
+        "synth": "piano",
+        "patchVersion": 2,
+        "name": "Bass Below",
+        "params": {
+          "tone.pedal": -40,
+          "master": -2,
+          "sk.counter": 2,
+          "sk.transpose": -12,
+          "sk.pan": 0.2
+        }
+      }
+    }
+  ],
+  "zones": [
+    {
+      "part": 0
+    },
+    {
+      "part": 1
+    }
+  ],
+  "bus": {
+    "on": true,
+    "space": "Hall",
+    "level": -4
+  }
+}

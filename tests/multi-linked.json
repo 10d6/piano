@@ -1,0 +1,85 @@
+{
+ "multi": {
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "piano",
+  "name": "Linked",
+  "parts": [
+   {
+    "preset": "init",
+    "params": {
+     "space.room": 0
+    }
+   },
+   {
+    "preset": "felt-mute",
+    "params": {
+     "space.room": 0,
+     "tone.pedal": -40
+    },
+    "unlinked": [
+     "string.unison"
+    ]
+   }
+  ],
+  "zones": [
+   {
+    "part": 0,
+    "key": [
+     60,
+     127
+    ]
+   },
+   {
+    "part": 1,
+    "key": [
+     0,
+     59
+    ]
+   }
+  ],
+  "links": {
+   "on": true,
+   "params": {
+    "tone.strikepoint": 40,
+    "string.sustain": 30,
+    "string.unison": 250
+   }
+  }
+ },
+ "length": 6,
+ "events": [
+  {
+   "t": 0,
+   "on": 48,
+   "vel": 90
+  },
+  {
+   "t": 0,
+   "on": 64,
+   "vel": 90
+  },
+  {
+   "t": 0,
+   "on": 67,
+   "vel": 90
+  },
+  {
+   "t": 4,
+   "off": 48
+  },
+  {
+   "t": 4,
+   "off": 64
+  },
+  {
+   "t": 4,
+   "off": 67
+  }
+ ],
+ "expect": {
+  "soundBy": 0.05,
+  "silentAfter": 5.7,
+  "limiterBelow": 1
+ }
+}

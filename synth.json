@@ -6,6 +6,15 @@
   "pluginCode": "Pian",
   "vendorCode": "Tend",
   "patchVersion": 2,
+  "links": {
+    "params": ["tone.strikepoint", "string.sustain", "string.unison",
+               "tone.strikedepth", "tone.bright", "tone.hardness", "tone.attack", "tone.hammer", "tone.body",
+               "string.stretch", "string.stiffness", "string.overtonedecay", "string.damper",
+               "play.touch", "play.dynamics", "play.tone", "play.softattack",
+               "space.width", "space.room", "keys.depth", "listen.point", "touch.point",
+               "lfo1.depth", "lfo1.rate", "lfo2.depth", "lfo2.rate"],
+    "default": ["tone.strikepoint", "string.sustain", "string.unison"]
+  },
   "features": {
     "voices": 128,
     "voiceModes": ["poly"],

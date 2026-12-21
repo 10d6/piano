@@ -278,11 +278,24 @@ split across the keyboard or layered, by key and velocity (**Layers**), into one
 (**FX**: the Room; a voice with **Own FX** keeps its own Space). The sound menu has three factory
 multis: *Prepared Below* (the grand above middle C, *Prepared Sonata* below), *Felt Layer* (a
 felt-muted piano joining the grand as you play softer) and *Octave Bass* (below middle C, the
-grand doubled an octave down). In them the extra voices don't make a second pedal sound (the
+grand doubled an octave down); and three with a second line of their own (below). In them the extra voices don't make a second pedal sound (the
 **Pedal** control, in Tone), and a layered voice doesn't make its keys' noise or the strings' halo
-twice either (Key & Pedal and Resonance down). Each voice costs as much as a piano: a layer
+twice either (Key & Pedal and Resonance down; not in the counter multis, whose second voice
+plays other keys). Each voice costs as much as a piano: a layer
 plays smoothly in the plugin; in the browser it hasn't been tried since the page got faster
 (docs/MODEL.md, Multis).
+
+**Counter** (a voice's strip): instead of your keys, that voice plays a second line chosen note by
+note against them, in the multi's **Key**. *Counter Voice* sings above the tune, mostly in thirds
+and sixths; *Counter Bass* puts a bass under it; *Counter Melody* plays a tune over the bass line
+you play. They start in C major: set Key to the piece's. The counter follows one line best (every
+key of a chord counts as its next note), so with both hands, keep its voice to one hand's keys in
+**Layers**.
+
+**Link** (the multi's tab): one knob for a control in every voice. It starts with Strike Point,
+Sustain and Unison, at the selected voice's values; *+ Link a control…* offers the others that make
+sense across pianos (tone, strings, playing, Reverb, LFO 1 and 2…). A voice's dot on the bar, or
+the cover on its own knob, takes that voice out. Off by default.
 
 **The page** has three tabs. **Piano** holds the instrument (Playing, Tone, Strings, Space).
 **Keys** holds the key maps. **Synthesis** holds the creative parts, each folding at its title:
