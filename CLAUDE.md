@@ -8,7 +8,7 @@ from CI at milestones.
 ## Ground rules
 
 1. **`synthkit/API.md` is the contract.** Work in this repo needs only that
-   page plus this repo. Don't read synthkit's source to build the synth; if
+   page plus this repo (`synthkit/PAGE.md` says what the kit's page gives a player). Don't read synthkit's source to build the synth; if
    the page is missing something, note it and fix the doc in a synthkit PR.
 2. **Don't edit `synthkit/` here.** Kit changes go to the synthkit repo; this
    repo then moves the submodule to the new commit in its own PR.
@@ -16,7 +16,7 @@ from CI at milestones.
    in `start`, `release`, `render`, `processGlobal`, `processEvents`, `tune`,
    `allocateVoice`. Allocate in `prepare`. No `throw`/`catch` anywhere.
 4. **Stable identifiers.** Parameter IDs, `synth.json` `id`, `pluginCode`,
-   `vendorCode` and `bundleId` never change once released. Patches store real
+   `vendorCode`, `bundleId` and the order of `links` never change once released (add at the end). Patches store real
    units. Choices are append-only (patches store the index: `tone.piano`).
 5. **Verify by rendering** before every PR: `--check` passes, and listen to
    (or look at) the renders when the change is audible.
@@ -326,7 +326,10 @@ Descriptions and numbers are in docs/MODEL.md under each part's name.
 - **Multis** (`features.multi`; `multis/*.json`): each part is a whole piano. Factory multis turn
   **Pedal** (`tone.pedal`) off on every part but the first, and a layered part's Key & Pedal and
   Resonance to the bottom. Voices are inline patches where a preset's name would be confusing.
-  `--check` plays every multi; test `zone-quiet`. Layers were judged too slow for the browser on
+  The counter multis' second voice plays other keys, so only its Pedal is off. **Links**
+  (`synth.json`; MODEL.md, Multis, says what is left out and why): Strike Point, Sustain and Unison
+  are the owner's defaults. `--check` plays every multi; tests `zone-quiet`, `multi-linked`,
+  `counter-*`; the page's part is `multi-page.cjs`. Layers were judged too slow for the browser on
   an unoptimised build: worth retrying (`bench-web.cjs` can't play a multi: a kit gap).
 - **The page** (`ui/layout.json`): tabs **Piano** (Playing, Tone, Strings, Space), **Keys** (Key
   Maps) and **Synthesis** (one wide accordion: Partial Arp, Touch Point, Listening Point, Hammer

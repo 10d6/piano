@@ -161,6 +161,8 @@ and keep the bass from getting further from its recordings on the distance alone
 | `half-pedal.json` | a chord let go under a half pedal (CC64 at 64) fades more slowly than with the pedal up (above −52 dB 0.1 s after), and the body's ring and free strings follow (under −70 dB by 1.3 s) |
 | `echo-restrike.json` | Restrike 100 % with an echo 24 dB down on a ringing C3: the ringing note keeps its level through the echo (above −40 dB just after it; the kit's level for the echo once took it down 14 dB) |
 | `zone-quiet.json` | a multi with one zone at −40 dB: the chord 40 dB under its usual level held, just after release and 0.3 s on (the body's ring and the release noise take a note's level) |
+| `counter-voice.json`, `counter-bass.json`, `counter-melody.json` | the three counter multis: a tune in C major (a bass line for Counter Melody), sounds within 50 ms, silent at the end, limiter under 1 dB |
+| `multi-linked.json` | a split of *Init* and *Felt Mute* with Strike Point 40 %, Sustain 30 % and Unison 250 % linked, the second voice's Unison unlinked: byte for byte the render with those values written in the patches |
 | `prepared-measured.json` | *Measured Preparation* (bolts to 190 %, wedges, free strings, Sustain maps): a run over 22 of its keys from D2 to D#7, then five held under the pedal: sounds within 20 ms, limiter under 1 dB |
 | `sostenuto.json` | a key caught by the sostenuto (CC 66) rings on through a staccato chord after its key comes up (above −55 dB at 2.5 s), and stops once it lifts (under −75 dB at 3.6 s) |
 | `pedal-noise.json` | the pedal's thump and the strings' ring when it goes down; silence after it comes up |
@@ -395,6 +397,9 @@ Also:
   left, middle and right strikes velocity 19, 64 and 121 (as the engine reports them), and
   nothing reaches the console. It also prints the velocity a click near a key's top, middle and
   bottom plays (the kit's keyboard plays louder towards the front edge since 8061b44).
+- `multi-page.cjs`: the multis in the page. The counter multis load and their strip shows the
+  Counter; Link starts with Strike Point, Sustain and Unison; each shared knob moves both voices;
+  an unlinked voice keeps its own value; nothing reaches the console.
 - `settings.py`: can the Playing settings, Stiffness and Resonance be heard? Each at its ends
   against the default, by the perceptual distance (no recordings needed). Playing at velocity
   30 / 64 / 100: Touch 33-84 / 42 / 6-15 %, Dynamics 38-103 / 18-37 / 2-5 %, Tone Range 3-52 /
@@ -539,7 +544,7 @@ and by listening (a page of renders on the PR).
 | speed (the SIMD loops, `src/Simd.h`) | + `cmp` every `--check` WAV against the previous build, and renders at `--block` 1, 7 and 37 and `--sr 44100` (the leftover-sample paths), and a `-DPIANO_SIMD_SCALAR` build; `bench-web.cjs` on a Release build only |
 | one piano's data, or a new piano | + `cmp` the other pianos' renders against a worktree build of main; `run_all.py --sal <its recordings>`; `stress.py` with `tone.piano=N` and its `--tail`; loudness against the Yamaha; `dampers.py` against its release takes (MODEL.md, Adding a piano) |
 | the key maps | + renders with neutral maps against the previous build, byte for byte; `keymaps.py`; `stress.py` with a preset's maps |
-| a multi, or what a note's level reaches | + `zone-quiet`, `echo-restrike`; `stress.py --multi multis/<m>.json` for each factory multi |
+| a multi, or what a note's level reaches | + `zone-quiet`, `echo-restrike`; `stress.py --multi multis/<m>.json` for each factory multi; `multi-page.cjs` |
 
 ## Known gaps in the numbers
 
