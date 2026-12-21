@@ -50,8 +50,12 @@ from CI at milestones.
   Salamander's; `dampers.py --sal <kawai>` checks it), and the Knight upright (VCSL, CC0; v1-v2, 6-8
   dB apart, 45 keys in whole tones; modes fit it well; its releases have no velocity, `RELEASE_DYN`;
   its dampers are weak, as recorded: a released bass note rings for seconds, so stress it with
-  `--tail 12`; run `analyze_releases.py` after `level_piano.py`). Each piano adds ~2.5 MB to the page
-  (12 MB with four).
+  `--tail 12`; run `analyze_releases.py` after `level_piano.py`), and the Steinway B 1890s (VCSL,
+  CC0, `tools/steinway*.json`, `piano_source.SteinwayVCSL`; v2-v4 on 42 keys, every other semitone
+  B♭0-A♭7, no pedal takes `NoSus/`; the source normalised its notes, so `LAYER_DB` restores the layers
+  (−18.8 / −8.4 / 0 dB) from its unnormalised release takes `Rel/`, which `RELEASE_DB` puts on the
+  notes' scale; its bass rings for a few seconds after key-up: stress with `--tail 8`). Each piano
+  adds ~2.5 MB to the page (15 MB with five).
   `make_header.repair` is a robust line (it once compounded: the Iowa piano's top keys played up to
   755 cents sharp); the Salamander's header predates it. The engine reads every measured table through a `piano_data::Instrument`
   (`src/PianoCommon.h`, `src/Instruments.h`): the synth's `inst` (per host block), each voice's `vd`

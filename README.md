@@ -1,10 +1,10 @@
 # Piano
 
 A modelled grand piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~12 MB HTML file) and as a VST3 / AU plugin. It plays four measured
+runs in the browser (one ~15 MB HTML file) and as a VST3 / AU plugin. It plays five measured
 pianos, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
-the University of Iowa's Steinway B, VCSL's Kawai grand and VCSL's Knight upright (**Other pianos**,
-below).
+the University of Iowa's Steinway B, VCSL's Kawai grand, VCSL's Knight upright and VCSL's 1890s
+Steinway B (**Other pianos**, below).
 
 How it's modelled, in detail: [`docs/MODEL.md`](docs/MODEL.md). How it's
 tested against the real piano: [`docs/TESTING.md`](docs/TESTING.md).
@@ -208,6 +208,14 @@ each; notes already ringing keep their piano when you switch.
   17), the closest of the other pianos. Its key-up is its own, from VCSL's release recordings, and
   its dampers are an old upright's: weak in the bass, so a released bass note rings on for several
   seconds, as in the recordings. Its pedal's noises are still the Salamander's. Try *Knight Upright*.
+- **Steinway B 1890s (VCSL)**: the Versilian Community Sample Library's 1890s Steinway B grand
+  (CC0), recorded at three velocities on 42 keys a whole tone apart. The library evened out every
+  note's level, so its velocity layers' loudness was lost; its release recordings weren't, and they
+  put the layers back (the soft one 19 dB, the middle one 8 dB under the loud one). Rendered, it
+  follows the Yamaha's loudness within about a dB at every velocity. It lands a median 11.5 % from
+  its recordings (bass 9.5, middle 9.2, C6 up 23). Its key-up is its own, from those release
+  recordings (the bass rings on for a few seconds); its pedal's noises are the Salamander's. Try
+  *Steinway B 1890s*.
 
 docs/MODEL.md (Other pianos) has the details and how to add another.
 
@@ -317,7 +325,8 @@ The recordings are read through 10d6/instrument-research's audit of their file n
 The Knight upright (`src/KnightData.h`, `src/KnightStrike.h`, `tools/knight*.json`) is derived from
 the same library's `Chordophones/Zithers/Upright Piano, Knight` (sampled by Simon Dalzell of Ivy Audio
 for VSCO 2 Pro), likewise [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and read the
-same way.
+same way. So is the 1890s Steinway B (`src/SteinwayData.h`, `src/SteinwayStrike.h`,
+`tools/steinway*.json`), from `Chordophones/Zithers/Grand Piano, Steinway B`.
 
 The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
 `tools/make_werner_preset.py`) is derived from **prepared piano samples by Kurt James Werner**
@@ -394,7 +403,10 @@ python3 -I tools/measure/dampers.py --sal "$KAWAI"                     # against
 
 The Knight upright the same way, from `"<VCSL>/Chordophones/Zithers/Upright Piano, Knight"`, with
 `tools/knight.json` and `src/KnightData.h`; run `analyze_releases.py` after `level_piano.py` (the
-key noise's level is stored at the piano's level).
+key noise's level is stored at the piano's level). The 1890s Steinway B likewise, from
+`"<VCSL>/Chordophones/Zithers/Grand Piano, Steinway B"`, with `tools/steinway.json` and
+`src/SteinwayData.h` (its note files were normalised: `piano_source.SteinwayVCSL` restores the
+layers' levels from its release takes).
 
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)
@@ -425,7 +437,7 @@ The browser page and the plugins are built the same way as in synthkit: see
 | | |
 |---|---|
 | `synth.json` | identity (name, IDs, plugin codes) and kit features |
-| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, `KnightData.h`/`KnightStrike.h` for the Knight, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
+| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, `KnightData.h`/`KnightStrike.h` for the Knight, `SteinwayData.h`/`SteinwayStrike.h` for the 1890s Steinway, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
 | `docs/` | how it's modelled (`MODEL.md`) and tested (`TESTING.md`) |
 | `tools/` | measuring the recordings, calibrating, comparing with them, stress test, browser benchmark, the reverb's levels and decays (`space.py`) |
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |

@@ -88,10 +88,9 @@ def main():
     model_path, out_path = sys.argv[2], sys.argv[3]
     model = json.load(open(model_path))
     sr = 48000
-    # the recordings' own floor: the last 0.4 s of the quietest top notes
+    # the recordings' own floor: the last 0.4 s of the quietest top notes (the two top keys)
     fl = []
-    for name in ("C8", "A7"):
-        k = next(k for k in model["keys"] if k["name"] == name)
+    for k in sorted(model["keys"], key=lambda k: k["key"])[-2:]:   # C8 and A7 (the VCSL Steinway: A♭7, F♯7)
         for v in range(1, min(3, S.layers) + 1):
             x, _ = S.load(k["key"], v)
             for ch in range(2):

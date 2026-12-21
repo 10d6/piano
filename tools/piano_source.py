@@ -18,7 +18,7 @@ import numpy as np
 import soundfile as sf
 
 # the pianos in the engine's order (the Piano choice, tone.piano; src/Instruments.h)
-PIANOS = ["salamander", "iowa", "kawai", "knight"]
+PIANOS = ["salamander", "iowa", "kawai", "knight", "steinway"]
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 RATE = 48000
 # the Salamander's 16 velocity ranges: the engine's layers' velocities for every piano
@@ -82,6 +82,8 @@ class Audited:
     SUBSTITUTES = {}
     KEYS = list(range(21, 109, 3))
     RELEASE_DYN = {}   # a release take's layer name that no note layer has: the velocity it stands for
+    RELEASES = "Releases"   # the release takes' folder (tools/analyze_releases.py)
+    RELEASE_DB = 0.0   # added to the release takes' levels to put them on the notes' scale
 
     def release_take(self, dyn):
         """A release take's layer (1-based; 0 for one that no note layer has) and the velocity
@@ -242,6 +244,45 @@ class Knight(Audited):
         return self.root / "Sustains"
 
 
+class SteinwayVCSL(Audited):
+    """VCSL's Steinway B grand ("Grand Piano, Steinway B", from the 1890s; CC0): 42 keys, every other
+    semitone from B♭0 to A♭7, at 3 layers v2-v4 (no v1), 44.1 kHz stereo, close-miked, 60 Hz hum;
+    the notes without pedal (NoSus/) are used. The source **normalised every note file**, so the
+    layers' levels are lost; its release takes (Rel/) weren't, and each starts at key-up with the
+    string ringing at its real level: matched to the note at the same layer (partials 1-8, the hold
+    0.5-3 s that best fits their shape), they put v3 a median 8.4 dB and v2 18.8 dB under v4
+    (28 keys; the Iowa Steinway B's mf and pp sit 11 and 22 dB under its ff), and the note files
+    15.2 dB over the releases. load() takes the layers back down by those offsets (LAYER_DB),
+    and RELEASE_DB puts the releases on the notes' scale. The engine's 30 keys are recorded ones
+    spread evenly from B♭0 to A♭7; the keys beyond take the end ones'."""
+    name = "steinway"
+    source = "VCSL (Versilian Community Sample Library), Steinway B grand piano, 1890s (CC0 1.0)"
+    layers = 3
+    virtual = [3, 9, 14]
+    decay_groups = [(1,), (2,), (3,)]
+    loud_layers = [2, 3]
+    phase_from = 2
+    strike_layer = 3
+    hum = 60
+    DYN = ["v2", "v3", "v4"]
+    AUDIT = "piano_vcsl_steinway_b_notes.csv"
+    KEYS = [22, 24, 28, 30, 34, 36, 38, 42, 44, 48, 50, 54, 56, 58, 62, 64, 66, 70, 72, 76, 78, 82, 84,
+            88, 90, 92, 96, 98, 102, 104]
+    LAYER_DB = [-18.8, -8.4, 0.0]
+    RELEASE_DB = 15.2
+    RELEASES = "Rel"
+
+    def __init__(self, root):
+        super().__init__(root, research_dir() / "data" / "struck_string_measurements")
+
+    def folder(self, layer):
+        return self.root / "NoSus"
+
+    def load(self, key, layer):
+        x, sr = super().load(key, layer)
+        return x * 10 ** (self.LAYER_DB[layer - 1] / 20), sr
+
+
 def research_dir():
     """10d6/instrument-research's checkout: $PIANO_RESEARCH, else beside this repo."""
     import os
@@ -252,15 +293,17 @@ def open_source(path):
     """The recording set in a directory: the Salamander's (Samples/*.flac), the Iowa piano's (pp/,
     mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano), VCSL's Kawai grand
     (Chordophones/Zithers/Grand Piano, Kawai, with Sustains/) or VCSL's Knight upright (Upright
-    Piano, Knight)."""
+    Piano, Knight) or VCSL's Steinway B (Grand Piano, Steinway B, with NoSus/)."""
     p = Path(path)
     if (p / "Samples").is_dir():
         return Salamander(p)
     if (p / "ff").is_dir() and (p / "pp").is_dir():
         return Iowa(p)
+    if (p / "NoSus").is_dir() and "Steinway" in p.resolve().name:
+        return SteinwayVCSL(p)
     if (p / "Sustains").is_dir() and "Knight" in p.resolve().name:
         return Knight(p)
     if (p / "Sustains").is_dir() and "Kawai" in p.resolve().name and "Legacy" not in p.resolve().name:
         return Kawai(p)
     raise SystemExit(f"{path}: not a recording set this knows (the Salamander's, audio/iowa_mis/piano, "
-                     "or VCSL's Grand Piano, Kawai or Upright Piano, Knight)")
+                     "or VCSL's Grand Piano, Kawai, Upright Piano, Knight or Grand Piano, Steinway B)")
