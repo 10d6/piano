@@ -193,7 +193,8 @@ and keep the bass from getting further from its recordings on the distance alone
 | `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json` | the other pianos (`tone.piano` 1-4, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
 | `mod-phrase.json` | *Tidal Arp* (Shape 1 Free over 4 bars on `arp.phraseSustain`, LFO 4 on Hardness): a latched arpeggio swelling ~10 dB and back over 8.7 s, silent after all-notes-off |
 
-CI also builds the browser page and runs `synthkit/web/test/browser-test.cjs`
+CI also compares every PR's renders with its base branch's, byte for byte (below: Renders stay
+identical), and builds the browser page and runs `synthkit/web/test/browser-test.cjs`
 in Chromium. It boots on desktop and phone sizes with no console errors, plays
 from the computer keyboard and a MIDI keyboard, and renders through the
 worklet. CI then compares the browser's render of `tests/chord.json` with the
@@ -481,11 +482,27 @@ since the dry notes still sound into it); Decay 50/200 % gives 0.97/3.99 s; Damp
 the 4-8 kHz RT60 from 2.31 to 0.72 s; Size leaves the RT60 within 3 %. The reverb isn't part of
 any measurement against the recordings: they all render with Reverb 0.
 
+### Renders stay identical: `tools/identical.sh` (CI, every PR)
+
+`tools/identical.sh <base dir> <base render> <head dir> <head render> <out>` renders each build's
+own `--check` (every test, preset and multi) and ten scenarios again at `--block` 1, 7, 37 and
+`--sr 44100` (the SIMD loops' leftover-sample paths; the other pianos among them), 132 WAVs a side,
+and compares those both sides have with `cmp`. It lists what is identical, different, new and
+removed, and fails on any difference unless `--allow-diff`. About 3 minutes on two cores.
+
+In CI (`.github/workflows/identical.yml`) it runs on every PR twice: the PR merged into its base
+against the base branch, and the PR's plain path (`-DPIANO_SIMD_SCALAR`) against its SIMD build. A
+PR meant to change the sound carries the **`sound-change`** label: the first comparison then
+passes, and its list (in the job's summary) is what to review: only the files the change should
+reach may differ (a change to the Kawai leaves the other pianos' renders alone). Locally, build
+main in a worktree (`git worktree add ../base origin/main`) and run it against this checkout; the
+same binary twice must pass.
+
 ### Controls that change the model: defaults stay exact
 
 Every control that departs from the measured piano must leave it exactly as measured at its
-default: renders of `tests/*.json` with the previous build and this one are compared byte for byte
-(`cmp`). Today that covers Hardness 0 %, Strike Point 12 % (at any Strike Depth), Edge, Weight and
+default: renders with the previous build and this one are compared byte for byte (`cmp`, which
+`tools/identical.sh` does on every PR). Today that covers Hardness 0 %, Strike Point 12 % (at any Strike Depth), Edge, Weight and
 Core at their defaults and Morph on at Material 0 %, Wear and Uneven 0 %, Soft Pedal 0 %, Stiffness
 100 %, Overtone Decay 0 %, Restrike 0 %, Pedal 0 dB, neutral key maps (and a Mute alone, without a
 bolt or wedge), Touch Point at Press 0, Listening Point at Depth 0, the Partial Arp Off (and, on,
@@ -499,7 +516,7 @@ and by listening (a page of renders on the PR).
 
 | Change | Run |
 |---|---|
-| anything | `--check`, and listen to what changed |
+| anything | `--check`, `tools/identical.sh` against main (CI does it too; label a PR `sound-change` when it should differ, and check the list), and listen to what changed |
 | the sound (engine or data) | + `run_all.py` (the perceptual distance first), `bench-web.cjs`; report both in the PR, with a listening test from `tools/listen/make_test.py` |
 | the interpolation between keys | + `holdout.py --perceptual` over several keys at once, against `neighbour.py` (a real neighbouring key, transposed) |
 | voices, notes, pedal, events | + `stress.py` 300 and 200 overlap, `notes.py`, `dampers.py` |
