@@ -230,7 +230,8 @@ digital silence and the Iowa piano's top notes ring through their last seconds).
 (Iowa), `--sal ../instrument-research/audio/iowa_mis/piano`; a piano with fewer layers answers for
 each engine layer with its nearest measured one (MODEL.md, How a piano with fewer layers is
 stored). `mechanics.py` and `dampers.py` measure the Salamander's release, pedal and `harm*`
-recordings only (the Iowa piano borrows them). Today:
+recordings (the Iowa piano borrows them); `dampers.py` measures the Kawai against its own release
+recordings. Today:
 
 | Measure | Steinway B (Iowa) | Note |
 |---|---|---|
@@ -269,6 +270,7 @@ The Kawai grand (VCSL), `--sal "<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"`
 | `attack.py` | medians −1.0…+1.0 dB; worst +27 dB at 62 Hz | |
 | `between.py` | 3.5 / 3.4 dB at 0–40 ms / –150 ms | |
 | `freestrings.py` | 38.4 dB weak | not a target |
+| `dampers.py`: each of its 79 release takes, rendered at its velocity, held 1.5 s and let go | partials 1-6 against key-up at 0.05 / 0.1 / 0.2 / 0.3 s, median by register: A0-B2 +0.9 / −1.3 / −3.0 / +2.0, C3-B4 −0.9 / −1.7 / +3.7 / +5.9, C5-D♯6 −0.2 / +0.4 / +5.6 / +1.2 dB (borrowing the Salamander's: up to +10.6 / +15.5 / +12.8 at 0.3 s); by layer, v3-v4 within ~4 dB but a loud A0-B2 (−6 / −11 at 0.2 / 0.3 s), v2 +10…+14 from 0.2 s; key-and-damper noise within 3 dB per band 62 Hz-4 kHz and register (borrowed: −12…+6) | the bass's landing and fall follow the strike (MODEL.md, Dampers); the soft takes' residual is weaker than the model's |
 | loudness against the Salamander, rendered (median of 30 keys) | +0.6 / −0.5 / −1.3 / −6.7 dB-equivalent at velocity 127 / 100 / 70 / 40 | its dynamics are the widest (~34 dB v1-v4) |
 | `stress.py` with `tone.piano=2` (balanced, overlap, `string.restrike=100`) | 0 of 300 passages ringing | |
 | `bench-web.cjs` with `tone.piano=2`, pedalled glissando | 4.3× realtime (the Salamander's 3.7-4.5× on the same machine) | |

@@ -338,6 +338,20 @@ inline float damperRate(int note, int last = kLastDamper) {
   return 70.f * std::pow(300.f / 70.f, t);   // A0 ≈ 70 (about 0.9 s to silence), E6 ≈ 300
 }
 
+// the piano's own, where its release recordings measure it (the Kawai's), else the judgment above
+inline float damperRate(const pd::Instrument& D, int note, int last) {
+  if (note > last) return 0.f;
+  int k = std::clamp(note - 21, 0, 87);
+  if (!D.damperFall) return damperRate(note, last);
+  // without a strike to go by (the free strings, the body's ring): halfway between soft and loud
+  return D.damperFallLoud ? 0.5f * (D.damperFall[k] + D.damperFallLoud[k]) : D.damperFall[k];
+}
+
+// a strike's share of the loud layer's landing and fall, for a piano that measured both
+inline float damperLoudShare(const pd::Instrument& D, float layer) {
+  return std::clamp((layer - D.damperLayers[0]) / (D.damperLayers[1] - D.damperLayers[0]), 0.f, 1.f);
+}
+
 // A partial's characteristic decay (dB/s, positive): its modes' where it has them, else its
 // aftersound's for a medium strike.
 inline float charDecay(const pd::Instrument& D, int i) {
@@ -452,6 +466,7 @@ struct PianoVoice : Voice {
   // release; fallDb how far the strings have fallen in stage 1.
   int dStage = 0;
   float relS = 0, fallDb = 0, dampRate = 0;
+  float dampDelayMs = 0;   // when the damper lands after key-up (ms), set at the strike
   bool arpVoice = false;   // started by the kit's arpeggiator or sequencer (StartInfo::arp)
 
   // components (struct of arrays, so the inner loop vectorises)
@@ -1155,7 +1170,7 @@ struct Piano : Synth {
     dampScale *= bankDampK[key];
     stiff *= bankStiffK[key];
     float f0 = a4Hz * std::exp2((key + stretchPct * 0.01f * measuredCents(D, key) * 0.01f + bankCents[key] * 0.01f - 69.f) / 12.f);
-    float dmp = keyDamped[key] > 0 ? damperRate(key, topDamper) / dampScale * keyDamped[key] : 0.f;
+    float dmp = keyDamped[key] > 0 ? damperRate(*inst, key, topDamper) / dampScale * keyDamped[key] : 0.f;
     float rate = 0.5f * sr, nyq = 0.47f * rate;
     const Prep& pp = bankPrep[key];
     bool prep = pp.any();
@@ -1392,13 +1407,13 @@ struct Piano : Synth {
   void arpDampers() {
     for (int k = 0; k < 128; ++k) {
       // the kit's notes ignore the pedal themselves, but the body ring is the key's own and follows it
-      if (arpWasUp[k] && !arpUp[k] && !keysDown[k] && !pedalDown && !sostHeld[k]) dampBody(k, damperRate(k, topDamper) / (damperDiv * damperMap(k, eventMapDepth)));
+      if (arpWasUp[k] && !arpUp[k] && !keysDown[k] && !pedalDown && !sostHeld[k]) dampBody(k, damperRate(*inst, k, topDamper) / (damperDiv * damperMap(k, eventMapDepth)));
       arpWasUp[k] = arpUp[k];
       arpUp[k] = false;
     }
   }
   void damperFalls(EventContext& ctx, int key, float h = 1) {
-    dampBody(key, damperRate(key, topDamper) / (std::max(ctx.get(damper) * 0.01f, 0.25f) * damperMap(key, eventMapDepth)) * h);
+    dampBody(key, damperRate(*inst, key, topDamper) / (std::max(ctx.get(damper) * 0.01f, 0.25f) * damperMap(key, eventMapDepth)) * h);
   }
   // The sustain pedal's depth, as the kit reads CC64 for voices (ctx.pedal(), API.md §4): with
   // sk.halfPedal on, up below 10 %, down above 85 %, in between in proportion; off, down from half.
@@ -2184,7 +2199,16 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   }
 
   // dampers: faster in the treble, slower and weaker in the bass
-  float dampBase = damperRate(note, synth.topDamper);
+  float dampBase = damperRate(*vd, note, synth.topDamper);
+  {
+    int dk = std::clamp(note - 21, 0, 87);
+    dampDelayMs = D.damperDelayMs[dk];
+    if (D.damperFallLoud && dampBase > 0) {   // the piano's own landing and fall, by the strike
+      float w = damperLoudShare(D, lp);
+      dampBase = D.damperFall[dk] + w * (D.damperFallLoud[dk] - D.damperFall[dk]);
+      dampDelayMs += w * (D.damperDelayLoud[dk] - dampDelayMs);
+    }
+  }
   dampRate = dampBase;
 
   // the loudest partial at this velocity, for the range cut
@@ -2930,7 +2954,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     int k = std::clamp(note - 21, 0, 87);
     float dt = static_cast<float>(out.frames) / sr;
     relS += dt;
-    if (dStage == 0 && relS * 1000.f >= D.damperDelayMs[k]) dStage = 1;
+    if (dStage == 0 && relS * 1000.f >= dampDelayMs) dStage = 1;
     else if (dStage == 1) {
       fallDb += dampRate * dampMul * dt;
       if (fallDb >= D.damperDepth[k]) dStage = 2;
@@ -3008,12 +3032,14 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     if (std::fabs(a4 - synth.a4Hz) > 0.01f) synth.a4Hz = a4;
   }
 
-  if (striking) renderStrikes(out, frames, damperRate(note, synth.topDamper) / std::max(dmp, 0.25f) * dmp * dampMul);
+  // the damper's rate as the strike set it where it blends by the strike (the Kawai), else the key's
+  float dampNow = vd->damperFallLoud ? (note > synth.topDamper ? 0.f : dampRate) : damperRate(*vd, note, synth.topDamper);
+  if (striking) renderStrikes(out, frames, dampNow / std::max(dmp, 0.25f) * dmp * dampMul);
 
   if (knocking) {
     if (dStage >= 1 && dampMul > 0 && !nzDamped) {   // the damper has landed: the knock's slower part stops with the strings
       nzDamped = true;
-      float rate = damperRate(note, synth.topDamper) / std::max(dmp, 0.25f) * dmp * dampMul;
+      float rate = dampNow / std::max(dmp, 0.25f) * dmp * dampMul;
       for (int bd = 0; bd < pd::kNoiseBands; ++bd) nzMul2[bd] = std::pow(10.f, (nzDec2[bd] - rate) * 0.05f / sr);
     }
     dsp::Rng& rnd = ctx.rng();

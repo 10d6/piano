@@ -4,7 +4,6 @@
 #pragma once
 
 #include "KawaiData.h"
-#include "PianoData.h"   // its mechanical noises and dampers
 
 namespace piano_data {
 namespace kawai {
@@ -104,11 +103,12 @@ constexpr Instrument instrument{
   kModes, modes, modeLevels, modePhases,
   noiseLevels, noiseDecay, noiseDecay2, noiseDrop, bodyLevels, bodyDecay, onsetMs, hammerFc,
   strikeX, strikeEps, strikeLift, surfF12, surfGamma, surfKeySlope, surfGammaSlope, surfRigidHz, surfMassHz, surfMassSlope,
-  salamander::kMechFrameS, salamander::kReleaseFrames, salamander::kPedalDownFrames, salamander::kPedalUpFrames,
-  &salamander::releaseEnv[0][0], salamander::releaseLevels, &salamander::pedalDownEnv[0][0], salamander::pedalDownLevels, &salamander::pedalUpEnv[0][0], salamander::pedalUpLevels,
-  salamander::pedalRing, salamander::damperDelayMs, salamander::damperDepth, salamander::damperRing,
+  kMechFrameS, kReleaseFrames, kPedalDownFrames, kPedalUpFrames,
+  &releaseEnv[0][0], releaseLevels, &pedalDownEnv[0][0], pedalDownLevels, &pedalUpEnv[0][0], pedalUpLevels,
+  pedalRing, damperDelayMs, damperDepth, damperRing,
   kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,
   strikeLevels, &strikeData[0][0][0],
+  damperFall, damperDelayLoud, damperFallLoud, {kDamperLayers[0], kDamperLayers[1]},
 };
 
 }  // namespace kawai

@@ -10,7 +10,8 @@ engine's own band filters (band_matrix, solve_gains), which must match Synth.cpp
 The tables go into namespace piano_data::<piano> (the JSON's file name), in the shapes that
 src/PianoCommon.h declares, and the strike header ends with the piano's Instrument, which
 src/Instruments.h lists. A piano whose JSON has "mech_from": "<other>" has no mechanical noises
-or damper measurements of its own and borrows the other piano's.
+or damper measurements of its own and borrows the other piano's, unless <piano>_mech.json and
+<piano>_dampers.json are there (tools/analyze_releases.py: the Kawai's, from its release recordings).
 """
 import json
 import math
@@ -213,7 +214,15 @@ def write_dampers(out, path):
               "// key-up, then the residual ring fades at damperRing dB/s (a total; the harm* samples at the sfz's mix)\n")
     out.write("constexpr float damperDelayMs[88] = " + row(t["delay_ms"]) + ";\n")
     out.write("constexpr float damperDepth[88] = " + row(t["depth"]) + ";\n")
-    out.write("constexpr float damperRing[88] = " + row(t["ring"]) + ";\n\n")
+    out.write("constexpr float damperRing[88] = " + row(t["ring"]) + ";\n")
+    if "fall" in t:   # measured (tools/analyze_releases.py): the strings' fall, dB/s, in place of damperRate's
+        out.write("// measured: the strings' fall (dB/s), for the softest layer with releases; the loudest's landing and\n"
+                  "// fall, blended by the strike's layer between damperLayers (the softest's landing is damperDelayMs)\n")
+        out.write("constexpr float damperFall[88] = " + row(t["fall"]) + ";\n")
+        out.write("constexpr float damperDelayLoud[88] = " + row(t["delay_ms_loud"]) + ";\n")
+        out.write("constexpr float damperFallLoud[88] = " + row(t["fall_loud"]) + ";\n")
+        out.write("constexpr float kDamperLayers[2] = {%d, %d};\n" % tuple(t["layers"]))
+    out.write("\n")
 
 
 ATTACK_BANDS = [62.5 * 2 ** i for i in range(9)]   # lower edges, as calibrate_attack.py measures
@@ -382,6 +391,9 @@ def main():
         spread_piano(d, virtual)
     n_layers = d["layers"]
     mech_from = d.get("mech_from")
+    import os
+    if mech_from and os.path.exists(sibling("mech.json")) and os.path.exists(sibling("dampers.json")):
+        mech_from = None   # measured from its own release recordings (tools/analyze_releases.py)
     surface_from = d.get("surface_from")
     display = d.get("name") or NAMES.get(PIANO, PIANO)
     source = d["source"]
@@ -686,11 +698,12 @@ def main():
     assert name.endswith("Data.h"), "the data header's name ends in Data.h"
     write_strike(sibling("strike.npz"), [k["key"] for k in keys],
                  os.path.join(os.path.dirname(sys.argv[2]), name[:-len("Data.h")] + "Strike.h"), name,
-                 display, mech_from, source, virtual, level_db)
+                 display, mech_from, source, virtual, level_db,
+                 fall="fall" in json.load(open(sibling("dampers.json")))["tables"] if not mech_from else False)
     print(f"{len(keys)} keys, {len(rows_p)} partials")
 
 
-def write_strike(path, key_list, out_path, data_name, name, mech_from, source, virtual=None, level_db=0.0):
+def write_strike(path, key_list, out_path, data_name, name, mech_from, source, virtual=None, level_db=0.0, fall=False):
     """The strike as recorded (tools/analyze_strike.py), into its own header next to the data's:
     one response per measured key from A2 up, per mic, 16-bit, with its level per layer, mic and
     window (the knock, then its slower part). Keys without one keep the band noise. The header ends
@@ -753,6 +766,7 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
                 f"  {m}pedalRing, {m}damperDelayMs, {m}damperDepth, {m}damperRing,\n"
                 "  kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,\n"
                 "  strikeLevels, &strikeData[0][0][0],\n"
+                + (f"  damperFall, damperDelayLoud, damperFallLoud, {{kDamperLayers[0], kDamperLayers[1]}},\n" if fall else "") +
                 "};\n\n")
         o.write(f"}}  // namespace {PIANO}\n}}  // namespace piano_data\n")
 

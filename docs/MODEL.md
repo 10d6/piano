@@ -271,8 +271,11 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
   key against the Salamander's nearest measured key). Its dynamics are the widest of the three:
   rendered, it is as loud as the Salamander from velocity 100 up (median within 0.6 dB-equivalent),
   1.3 dB quieter at 70 and 6.7 dB quieter at 40.
-- Borrowed, as for the Iowa piano: the Salamander's release, pedal and damper measurements (the
-  Kawai's own release recordings, `Releases/`, aren't measured yet) and its hammer surface.
+- **Its own key release** (`tools/analyze_releases.py` → `kawai_mech.json`, `kawai_dampers.json`):
+  VCSL recorded 79 releases (v2-v4, A0-D♯6), each starting at key-up with the string still ringing,
+  on the same chain as the notes, so the noise's level against the notes and the dampers' depth below
+  key-up are measured directly (Dampers, below, has what it found). Borrowed, as for the Iowa piano:
+  the Salamander's pedal (not recorded) and its hammer surface.
 
 How close it is (`perceptual.py --sal <kawai>`, 30 keys × 4 layers, engine layers 4, 8, 12, 15):
 median **19.2 %** (bass 15.1, middle 14.9, C6 up 32.0; v1 25.1, v2 21.5, v3 17.4, v4 14.9), against 21.1 % before
@@ -897,6 +900,32 @@ What's measured, from the Salamander's `harm*` samples (the sfz's "release strin
   a judgment; the delay is the KB's.
 - Smoothed along the keyboard (a running median of three measured keys, then straight lines),
   held at D#6's above it (for Top Dampers → All keys).
+
+**The Kawai's own** (`tools/analyze_releases.py`, from its 79 release recordings, which start at key-up
+with the string ringing, on the notes' recording chain). Per take, the engine's own damper is fitted
+to partials 1-6 power-summed (least squares over a grid of landings and knees): level held until the
+landing, a fall to `damperDepth` below key-up, then the residual ring. The landing and fall depend on
+the strike in the bass: a loud A0-B2 (v4) holds 60-120 ms and falls at 137-182 dB/s, a soft one (v2)
+lands within 20 ms and falls at 192-274 dB/s; above C3 they hardly do (up to 50 ms at C3, ~0-10 ms
+from C4; 182-311 dB/s). So the Kawai stores both (`damperDelayMs`/`damperFall` for v2,
+`damperDelayLoud`/`damperFallLoud` for v4: engine layers 8 and 15) and a strike blends them by its
+layer (`damperLoudShare`); the free strings and the body's ring, which have no strike to go by, take
+the fall halfway between. Depth 22-43 dB and ring 48-126 dB/s are medians over the layers. Against
+its recordings (`tools/measure/dampers.py --sal <kawai>`, each take rendered at its velocity, held
+1.5 s and let go): within ~4 dB by register at v3-v4 to 0.3 s after key-up, but a loud A0-B2, which
+the model leaves 6-11 dB under its takes at 0.2-0.3 s (the Salamander's dampers,
+borrowed until now, left the mid and treble 11-16 dB too loud at 0.2-0.3 s and A0-B2 at v2 10-17 dB);
+the soft takes (v2) fall further than the model from 0.2 s (10-14 dB, a residual that rings on more
+strongly than theirs). The Salamander and the Steinway keep the judgment above (`damperFall` null).
+
+The key-and-damper noise is what lies between the partials (notched ±max(3 %, 8 Hz)) over the first
+0.4 s, its envelope from 43 ms frames in the bands clear of the partials (the bass's, which notches
+fill, takes the nearest key's), level normalised to a velocity-1.0 strike with the engine's release
+tracking and stored so the engine's −37 dB (`kReleaseDb`, the Salamander's sfz mix) comes back out:
+the recorded level against the notes. It lies mostly at 125 Hz-1 kHz, peaking 100-150 ms after key-up
+as the Salamander's does; against the Salamander's tables it is within 4 dB at 62 Hz-1 kHz and louder
+at 2-4 kHz (+6 / +18 dB). Rendered against the recordings, within 3 dB per band and register (the
+borrowed noise was −12 to +6).
 
 `tools/measure/dampers.py` lines the synth up with harmL where the residual starts (each placed
 `damperDepth` under key-up): synth − recording, median by register, 0.1 / 0.3 / 0.6 s on:

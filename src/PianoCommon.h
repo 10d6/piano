@@ -88,6 +88,16 @@ struct Instrument {
   const short (*strikeGain)[kLayers][2][2];
   const short (*strikeLevels)[kLayers][2][2];
   const short* strikeData;                                // [nStrikes][2][strikeLen]
+  // the strings' fall once the damper lands (dB/s, [88]), where the piano's release recordings measure
+  // it (tools/analyze_releases.py); null: the engine's judgment (damperRate in Synth.cpp). Last, so a
+  // header written before it (the Salamander's) leaves it null.
+  const float* damperFall = nullptr;
+  // where the landing and the fall depend on the strike (the Kawai's bass: a loud strike's damper lands
+  // later and falls slower), the loudest measured layer's ([88]; damperDelayMs and damperFall are the
+  // softest's), blended by the strike's layer between damperLayers; null: one landing and fall
+  const float* damperDelayLoud = nullptr;
+  const float* damperFallLoud = nullptr;
+  float damperLayers[2] = {0, 15};
 
   const signed char* releaseEnvOf(int i) const { return releaseEnv + i * releaseFrames; }
   const signed char* pedalDownEnvOf(int i) const { return pedalDownEnv + i * pedalDownFrames; }
