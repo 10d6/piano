@@ -1,9 +1,10 @@
 # Piano
 
 A modelled grand piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~9.7 MB HTML file) and as a VST3 / AU plugin. It plays three measured
-grands, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
-the University of Iowa's Steinway B and VCSL's Kawai (**Other pianos**, below).
+runs in the browser (one ~12 MB HTML file) and as a VST3 / AU plugin. It plays four measured
+pianos, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
+the University of Iowa's Steinway B, VCSL's Kawai grand and VCSL's Knight upright (**Other pianos**,
+below).
 
 How it's modelled, in detail: [`docs/MODEL.md`](docs/MODEL.md). How it's
 tested against the real piano: [`docs/TESTING.md`](docs/TESTING.md).
@@ -200,6 +201,13 @@ each; notes already ringing keep their piano when you switch.
   from VCSL's release recordings: the key and damper's noise, and dampers that land and fall as the
   Kawai's do (in the bass, later and slower after a loud strike); the pedal's noises are the
   Salamander's (not recorded). Try *Kawai Grand*.
+- **Knight upright (VCSL)**: the Versilian Community Sample Library's Knight upright (CC0), recorded
+  at two velocities on 45 keys a whole tone apart. Its two layers are close (6-8 dB apart), so its
+  dynamics are the narrowest of the four: as loud as the Yamaha at velocity 100-127, 7 dB louder at
+  40 (Dynamics widens that). It lands a median 9.7 % from its recordings (bass 8.8, middle 8.0, C6 up
+  17), the closest of the other pianos. Its key-up is its own, from VCSL's release recordings, and
+  its dampers are an old upright's: weak in the bass, so a released bass note rings on for several
+  seconds, as in the recordings. Its pedal's noises are still the Salamander's. Try *Knight Upright*.
 
 docs/MODEL.md (Other pianos) has the details and how to add another.
 
@@ -306,6 +314,11 @@ Piano, Kawai`, dedicated to the public domain under
 The recordings are read through 10d6/instrument-research's audit of their file names
 (`tools/fetch_vcsl_pianos.sh` fetches them).
 
+The Knight upright (`src/KnightData.h`, `src/KnightStrike.h`, `tools/knight*.json`) is derived from
+the same library's `Chordophones/Zithers/Upright Piano, Knight` (sampled by Simon Dalzell of Ivy Audio
+for VSCO 2 Pro), likewise [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and read the
+same way.
+
 The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
 `tools/make_werner_preset.py`) is derived from **prepared piano samples by Kurt James Werner**
 (CCRMA, 2011), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), as
@@ -379,6 +392,10 @@ python3 -I tools/make_header.py tools/kawai.json src/KawaiData.h      # uses the
 python3 -I tools/measure/dampers.py --sal "$KAWAI"                     # against the release recordings
 ```
 
+The Knight upright the same way, from `"<VCSL>/Chordophones/Zithers/Upright Piano, Knight"`, with
+`tools/knight.json` and `src/KnightData.h`; run `analyze_releases.py` after `level_piano.py` (the
+key noise's level is stored at the piano's level).
+
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)
 
@@ -408,7 +425,7 @@ The browser page and the plugins are built the same way as in synthkit: see
 | | |
 |---|---|
 | `synth.json` | identity (name, IDs, plugin codes) and kit features |
-| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
+| `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, `KnightData.h`/`KnightStrike.h` for the Knight, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
 | `docs/` | how it's modelled (`MODEL.md`) and tested (`TESTING.md`) |
 | `tools/` | measuring the recordings, calibrating, comparing with them, stress test, browser benchmark, the reverb's levels and decays (`space.py`) |
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |

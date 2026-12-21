@@ -47,7 +47,11 @@ from CI at milestones.
   `$PIANO_RESEARCH` or beside this repo; its key release is its own, `tools/analyze_releases.py` from VCSL's `Releases/`: the
   key-and-damper noise and `damperFall` (null for the others: `damperRate`'s judgment), whose landing and
   fall blend by the strike's layer in the bass (loud lands ~100 ms later, falls slower); pedal still the
-  Salamander's; `dampers.py --sal <kawai>` checks it). Each piano adds ~2.5 MB to the page (9.7 MB with three).
+  Salamander's; `dampers.py --sal <kawai>` checks it), and the Knight upright (VCSL, CC0; v1-v2, 6-8
+  dB apart, 45 keys in whole tones; modes fit it well; its releases have no velocity, `RELEASE_DYN`;
+  its dampers are weak, as recorded: a released bass note rings for seconds, so stress it with
+  `--tail 12`; run `analyze_releases.py` after `level_piano.py`). Each piano adds ~2.5 MB to the page
+  (12 MB with four).
   `make_header.repair` is a robust line (it once compounded: the Iowa piano's top keys played up to
   755 cents sharp); the Salamander's header predates it. The engine reads every measured table through a `piano_data::Instrument`
   (`src/PianoCommon.h`, `src/Instruments.h`): the synth's `inst` (per host block), each voice's `vd`

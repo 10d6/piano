@@ -18,7 +18,7 @@ import numpy as np
 import soundfile as sf
 
 # the pianos in the engine's order (the Piano choice, tone.piano; src/Instruments.h)
-PIANOS = ["salamander", "iowa", "kawai"]
+PIANOS = ["salamander", "iowa", "kawai", "knight"]
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 RATE = 48000
 # the Salamander's 16 velocity ranges: the engine's layers' velocities for every piano
@@ -81,6 +81,17 @@ class Audited:
     AUDIT = ""
     SUBSTITUTES = {}
     KEYS = list(range(21, 109, 3))
+    RELEASE_DYN = {}   # a release take's layer name that no note layer has: the velocity it stands for
+
+    def release_take(self, dyn):
+        """A release take's layer (1-based; 0 for one that no note layer has) and the velocity
+        (1-127) of the strike before it, or None if this set doesn't use it."""
+        if dyn in self.DYN:
+            layer = self.DYN.index(dyn) + 1
+            return layer, LAYER_VEL[self.virtual[layer - 1]]
+        if dyn in self.RELEASE_DYN:
+            return 0, self.RELEASE_DYN[dyn]
+        return None
 
     def __init__(self, root, audit_dir):
         self.root = Path(root)
@@ -200,6 +211,37 @@ class Kawai(Audited):
         return self.root / "Sustains"
 
 
+class Knight(Audited):
+    """VCSL's Knight upright ("Upright Piano, Knight", from VSCO 2 Pro; CC0): 45 keys, whole tones
+    from A0 to B7 and C8, at 2 layers v1 and v2 (about 6-8 dB apart at their natural levels), 44.1 kHz
+    stereo, the files named an octave low (instrument-research's audit sets them right). The engine's
+    30 keys are those nearest a minor third apart: where a grid key wasn't recorded, its whole-tone
+    neighbour a semitone up (C#1 for C1, ...). Its own release and pedal recordings are beside the
+    notes (Releases/, Pedal/)."""
+    name = "knight"
+    source = "VCSL (Versilian Community Sample Library), Knight upright piano (CC0 1.0)"
+    layers = 2
+    virtual = [3, 14]
+    decay_groups = [(1,), (1, 2), (2,)]
+    loud_layers = [1, 2]
+    phase_from = 1
+    strike_layer = 2
+    hum = 50
+    DYN = ["v1", "v2"]
+    AUDIT = "piano_vcsl_upright_knight_notes.csv"
+    # its releases are one take per key ("v0"), after a strike of unrecorded velocity: their level at
+    # key-up matches v1's 1-2 s into the note as well as v2's 2-3 s, so they stand for the velocity
+    # halfway (geometrically) between the two layers'
+    RELEASE_DYN = {"v0": float(np.sqrt(LAYER_VEL[3] * LAYER_VEL[14]))}
+    KEYS = [k if k % 2 or k == 108 else k + 1 for k in range(21, 109, 3)]
+
+    def __init__(self, root):
+        super().__init__(root, research_dir() / "data" / "struck_string_measurements")
+
+    def folder(self, layer):
+        return self.root / "Sustains"
+
+
 def research_dir():
     """10d6/instrument-research's checkout: $PIANO_RESEARCH, else beside this repo."""
     import os
@@ -208,14 +250,17 @@ def research_dir():
 
 def open_source(path):
     """The recording set in a directory: the Salamander's (Samples/*.flac), the Iowa piano's (pp/,
-    mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano) or VCSL's Kawai grand
-    (Chordophones/Zithers/Grand Piano, Kawai, with Sustains/)."""
+    mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano), VCSL's Kawai grand
+    (Chordophones/Zithers/Grand Piano, Kawai, with Sustains/) or VCSL's Knight upright (Upright
+    Piano, Knight)."""
     p = Path(path)
     if (p / "Samples").is_dir():
         return Salamander(p)
     if (p / "ff").is_dir() and (p / "pp").is_dir():
         return Iowa(p)
+    if (p / "Sustains").is_dir() and "Knight" in p.resolve().name:
+        return Knight(p)
     if (p / "Sustains").is_dir() and "Kawai" in p.resolve().name and "Legacy" not in p.resolve().name:
         return Kawai(p)
     raise SystemExit(f"{path}: not a recording set this knows (the Salamander's, audio/iowa_mis/piano, "
-                     "or VCSL's Grand Piano, Kawai)")
+                     "or VCSL's Grand Piano, Kawai or Upright Piano, Knight)")

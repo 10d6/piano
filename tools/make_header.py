@@ -366,7 +366,8 @@ def spread_piano(d, virtual):
     d["layers"] = 16
 
 
-NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)"}   # display names of pianos whose JSON has no "name"
+NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)",
+         "knight": "Knight upright (VCSL)"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
 
 
@@ -565,6 +566,7 @@ def main():
     # the body's ring (tools/analyze_body.py)
     bpath = sibling("body.json")
     bd = {b["key"]: b for b in json.load(open(bpath))["keys"]}
+    c3 = min(k for k in bd if k >= 48)   # C3, or the key that stands for it (the Knight's C#3)
     bands_hz = json.load(open(bpath))["bands"]
     if virtual:
         # Below C3 the ring is C3's (below), but a piano with fewer layers took its soft layers' ring
@@ -573,7 +575,7 @@ def main():
         # Kawai's bass at 90-110 rang 10-17 dB over its recordings at 2-8 kHz (C3's middle layers
         # are nearly as loud as its loudest; the bass's top bands fall 20 dB), heard as a rattle.
         by_key = {k["key"]: k for k in keys}
-        top = len(bd[48]["levels"]) - 1
+        top = len(bd[c3]["levels"]) - 1
 
         def band_db(k, layer, mic, lo=None):
             """the partials' power in the octave band from lo (all of them without), at a measured
@@ -583,9 +585,9 @@ def main():
             return 10 * math.log10(sum(10 ** (p["levels"][v][mic] / 10) for p in ps) + 1e-30) if ps else None
 
         for key, b in bd.items():
-            if key >= 48:
+            if key >= c3:
                 continue
-            k, c3 = by_key[key], bd[48]["levels"][top]
+            k, c3_top = by_key[key], bd[c3]["levels"][top]
             lv = []
             for layer in range(top + 1):
                 mics = []
@@ -596,7 +598,7 @@ def main():
                         a, t = band_db(k, layer, mic, lo), band_db(k, top, mic, lo)
                         if a is not None and t is not None:
                             last = a - t
-                        row.append(c3[mic][bi] + last if c3[mic][bi] > -140 else -150.0)
+                        row.append(c3_top[mic][bi] + last if c3_top[mic][bi] > -140 else -150.0)
                     mics.append(row)
                 lv.append(mics)
             b["own_levels"] = lv
@@ -614,7 +616,7 @@ def main():
         nz_dec = {n["key"]: n.get("adjust_body_decay", [0.0] * nb) for n in nzk}
     for k in keys:
         # below C3 the partials are too dense to tell the ring from the strings: use C3's
-        src = bd[k["key"]] if k["key"] >= 48 else bd[48]
+        src = bd[k["key"]] if k["key"] >= c3 else bd[c3]
         own = bd[k["key"]].get("own_levels")
         badj = nz_adj.get(k["key"], [0.0] * nb)      # tools/calibrate_noise.py's correction
         # a band that doesn't fade (> -5 dB/s) is the recordings' floor, not ring
