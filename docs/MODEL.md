@@ -33,11 +33,14 @@ checked against the real piano.
   - [The hammer's spectrum and Hardness](#the-hammers-spectrum-and-hardness)
     - [The hammer, simulated](#the-hammer-simulated)
   - [The hammer's surface](#the-hammers-surface)
+    - [Wear and Uneven](#wear-and-uneven)
   - [Strike Point](#strike-point)
   - [Strike Depth](#strike-depth)
   - [The soft pedal](#the-soft-pedal)
   - [The strings: Stiffness and Overtone Decay](#the-strings-stiffness-and-overtone-decay)
   - [A key struck while it rings: Restrike](#a-key-struck-while-it-rings-restrike)
+  - [Key maps](#key-maps)
+  - [Preparations](#preparations)
 - [Space](#space)
 - [Creative additions](#creative-additions)
   - [Touch Point](#touch-point)
@@ -45,6 +48,7 @@ checked against the real piano.
   - [The partial arpeggiator](#the-partial-arpeggiator)
   - [The kit's arpeggiator and sequencer](#the-kits-arpeggiator-and-sequencer)
   - [Modulation](#modulation)
+- [Multis](#multis)
 - [What isn't modelled (yet)](#what-isnt-modelled-yet)
 - [Parameters](#parameters)
 - [Appendix A: Glossary](#appendix-a-glossary)
@@ -89,8 +93,8 @@ Apart from those strikes there is no audio from the recordings in the synth. The
 split in two:
 
 1. **Analysis** (`tools/*.py`, offline, Python). It measures the recordings of
-   a real grand and writes small tables: `tools/salamander*.json`, turned into
-   `src/PianoData.h` by `tools/make_header.py`. The tables come to a few
+   a real piano and writes small tables: `tools/salamander*.json`, turned into
+   `src/PianoData.h` by `tools/make_header.py` (each other piano likewise: Other pianos). The tables come to a few
    hundred kB of source and compile to much less.
 2. **Engine** (`src/Synth.cpp`, C++ on synthkit). It plays those tables back in
    real time, in the browser (WASM, AudioWorklet) and as a plugin.
@@ -119,13 +123,9 @@ recordings ─ analyze.py ── salamander.json ─ analyze_onset.py ─ salama
                                                     choose_modes.py (renders; per key, modes or not; then make_header, build)
 ```
 
-The commands are in the README. Everything downstream of `analyze.py` uses its
-partials, so rerun those steps after it; the noise analysis uses the modes' envelopes
-(`analyze.partial_env`), so it follows `analyze_modes.py`. The modal fit takes about 40 minutes
-on two cores and caches each key in `<tmp>/piano-modes/`. Clear the noise corrections before
-recalibrating if the noise analysis changed. `analyze.py` takes about 25
-minutes on one core; run halves of the key list in parallel and `--merge`
-them.
+The commands, their order and what to rerun after what are in the README (Measurement data).
+Everything downstream of `analyze.py` uses its partials; the noise analysis uses the modes'
+envelopes (`analyze.partial_env`), so it follows `analyze_modes.py`.
 
 ## The recordings
 
@@ -240,7 +240,7 @@ it.
   limiter by 2.5 dB (the Salamander's pedalled glissando, 1 dB).
 
 How close it is (`tools/measure/perceptual.py --sal <iowa>`, every measured key at pp, mf and ff):
-median **11.8 %** (bass 12.0, middle 8.7, C6 up 20.7; pp 14.8, mf 11.2, ff 9.6), against 13.2 %
+median **11.5 %** (bass 11.2, middle 8.6, C6 up 20.7; pp 14.1, mf 11.0, ff 9.6), against 13.2 %
 before calibrating the noise and attack and recording the strike. The Salamander, measured at four
 of its sixteen layers, is 8.5 % (bass 8.7, middle 4.9, treble 22). The weakest: the top octave's pp
 (D♯7-C8, 50-100 %), where a note stands little above the room's noise (there the distance's
@@ -271,7 +271,7 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
 - **Short treble takes.** From D♯5 up, the soft takes stop after 1-4 s (faded to digital silence),
   the loud ones after 2-5 s: decays there are measured over what there is.
 - **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 8.27 dB (`level_piano.py`, each
-  key against the Salamander's nearest measured key). Its dynamics are the widest of the three:
+  key against the Salamander's nearest measured key). Its dynamics are the widest of the five:
   rendered, it is as loud as the Salamander from velocity 100 up (median within 0.6 dB-equivalent),
   1.3 dB quieter at 70 and 6.7 dB quieter at 40.
 - **Its own key release** (`tools/analyze_releases.py` → `kawai_mech.json`, `kawai_dampers.json`):
@@ -302,7 +302,7 @@ notes are one release take per key and pedal-down and pedal-up takes.
   v2's, the medium one both together. Unlike the Kawai's, its two layers fit shared modes well (1.0-2.3
   dB from A0 to G5, against 2.6-6.6 dB for the per-layer description), so modes carry it to the top.
 - **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 9.97 dB. Its two layers are close,
-  so its dynamics are the narrowest of the four: rendered, it is as loud as the Yamaha at velocity
+  so its dynamics are the narrowest of the five: rendered, it is as loud as the Yamaha at velocity
   100-127 (−0.8 / +0.1 dB-equivalent), 3.3 louder at 70 and 7.4 louder at 40 (Dynamics widens that).
 - **Its own key release** (`tools/analyze_releases.py`, as the Kawai's): its 45 takes carry no velocity
   ("v0"); their level at key-up matches v1's 1-2 s into the note as well as v2's 2-3 s, so they stand
@@ -374,7 +374,7 @@ it, the fundamental sets its pitch; a fit that fell back to nominal pitch withou
 fundamental takes the robust line of the reliable keys' cents from A4 up. It used to compare each
 key with a line through the two below it, repaired or not: on the Iowa piano that compounded to
 B = 1.19 at C8, and since a key's pitch is f0·√(1 + B), D♯7-C8 played 92, 213, 422 and 755 cents
-sharp. Now the three pianos' top keys come within a few cents of instrument-research's own pitch
+sharp. Since then the other pianos' top keys come within a few cents of instrument-research's own pitch
 measurements (Iowa A7 +45 / C8 +43 cents against +44 / +47; Kawai −5 to +11 against −6 to +4). The
 Salamander's header was made before, by the old rule, and is kept as it is (bit-identical); made
 again, its F♯7 and C8 would take the new rule's B and C8 the new pitch (+30 cents, from +53).
@@ -516,7 +516,8 @@ Everything about a component comes from measurement.
   up to 22 cents flat, top up to 53 sharp (A7 +40, C8 +53: the header's `cents` are the
   fundamental's, f0·√(1 + B), against equal temperament). It's scaled by the Stretch
   parameter in `tune()`. Where the top keys' fits fail, `make_header.repair`
-  replaces B or cents along the line through the two keys below.
+  replaces B or cents from a robust line through the reliable keys (Other pianos, The top
+  keys' pitch and stiffness; the Salamander's header predates that rule).
 - **Where partials really are** (`refine_partials`). In the treble the formula
   is 10–30 cents off for some partials. Early in A6's note, its third partial
   peaks 15 cents flat of it, and the predicted frequency sits in a valley 30 dB
@@ -736,7 +737,7 @@ noise on every key. But it isn't noise: it is the same response every time the k
 #### From A2 up: the recorded strike (`tools/analyze_strike.py`)
 
 - **One response per measured key and mic**: its velocity-100 recording (layer 13, what the
-  page's on-screen keyboard plays) with every partial notched out, 0.3 s, faded out from
+  computer keys play) with every partial notched out, 0.3 s, faded out from
   0.15 s (the body's ring carries on after that). The notches: every partial and cluster
   component the model plays, then the stiff-string series up to 22 kHz, ±max(16 Hz, 4 % of
   f0, 1.5 × the modes' spread + 8 Hz), raised-cosine edges; zero-phase over one long FFT, so nothing between
@@ -839,8 +840,6 @@ lowest key move:
   for 3–4 passes with a rebuild between. The corrections (`adjust1`,
   `adjust2`) live in `salamander_noise.json`, and `make_header` applies them.
 
-Calibrating the ring's level and decay over its first second was tried and dropped (Design history).
-
 ### The body's ring
 
 After each strike the soundboard, case and room ring on. This is diffuse
@@ -866,6 +865,8 @@ pure partials and sound like a bell.
   voice.
 - **Damped** with the key: the synth follows keys and the pedal in
   `processEvents`. A key's ring ends under −95 dB. **Body** scales it.
+- Calibrating the ring's level and decay over its first second by resynthesis was tried and
+  dropped (Design history).
 
 The noise generators draw a fresh sample every time, sounding or not, so the
 output doesn't depend on the host's block size.
@@ -1048,7 +1049,9 @@ What's measured, from the Salamander's `harm*` samples (the sfz's "release strin
 - Smoothed along the keyboard (a running median of three measured keys, then straight lines),
   held at D#6's above it (for Top Dampers → All keys).
 
-**The Kawai's own** (`tools/analyze_releases.py`, from its 79 release recordings, which start at key-up
+**A piano's own release recordings** (the Kawai's, the Knight's and the 1890s Steinway's;
+`tools/analyze_releases.py`). The Kawai's are described here; the other two are fitted the same
+way and their numbers are under Other pianos. The Kawai's 79 release recordings which start at key-up
 with the string ringing, on the notes' recording chain). Per take, the engine's own damper is fitted
 to partials 1-6 power-summed (least squares over a grid of landings and knees): level held until the
 landing (searched to 400 ms), a fall to `damperDepth` below key-up, then the residual ring. The landing and fall depend on
@@ -1063,7 +1066,8 @@ its recordings (`tools/measure/dampers.py --sal <kawai>`, each take rendered at 
 the model leaves 6-11 dB under its takes at 0.2-0.3 s (the Salamander's dampers,
 borrowed until now, left the mid and treble 11-16 dB too loud at 0.2-0.3 s and A0-B2 at v2 10-17 dB);
 the soft takes (v2) fall further than the model from 0.2 s (10-14 dB, a residual that rings on more
-strongly than theirs). The Salamander and the Steinway keep the judgment above (`damperFall` null).
+strongly than theirs). The Salamander and the Iowa Steinway keep the judgment above (`damperFall`
+null).
 
 The key-and-damper noise is what lies between the partials (notched ±max(3 %, 8 Hz)) over the first
 0.4 s, its envelope from 43 ms frames in the bands clear of the partials (the bass's, which notches
@@ -1131,10 +1135,11 @@ recorded layer) and **level**:
 The page's graph (`ui/custom.js`, messages `vel.query`, `vel.point`,
 `vel.note`) is drawn from the same function. **It can be played**: pressing it strikes the key
 it shows at the velocity under the pointer, soft at the left and hard at the right, until
-released. The on-screen keyboard and the computer keys always play velocity 100 (the kit's
-keyboard has no velocity), and these settings shape soft and medium notes: at 100 the ends of
+released. The on-screen keyboard plays louder the nearer a key's front edge it is clicked
+(velocity 20-127, the kit's since 8061b44); the computer keys always play velocity 100. These
+settings shape soft and medium notes: at 100 the ends of
 Touch, Dynamics, Tone Range and the map are 0-15 % from the default by the perceptual distance,
-at 30-64 they are 12-100 % (`tools/measure/settings.py`). Without the graph or a MIDI keyboard
+at 30-64 they are 12-100 % (`tools/measure/settings.py`). Played only from the computer keys
 the panel can hardly be heard, which is how the owner found it.
 
 ### Brightness, range and cut
@@ -1236,8 +1241,8 @@ to go.
 **Each property, changed alone** (`surfaces`, `report`; `tools/measure/surfaces.py` for the
 last four columns). The change in the force's spectrum is applied to a render's partials and
 strike with a zero-phase filter, within ±36 dB, and compared with the plain note by the
-perceptual distance with levels matched (C2, C3, C4, C5; layer 13 is the on-screen keyboard's
-velocity 100). The change at 2 / 4 kHz is the mean over C1-C5 at layer 13.
+perceptual distance with levels matched (C2, C3, C4, C5; layer 13 is velocity
+100's). The change at 2 / 4 kHz is the mean over C1-C5 at layer 13.
 
 | Change to the fitted felt | 2 / 4 kHz at layer 13 | layer 4 | layer 8 | layer 13 | layer 16 |
 |---|---|---|---|---|---|
@@ -1352,7 +1357,7 @@ are modulation destinations, so velocity, the key or a random value can give eac
 hammer (*Shifting Hammers*).
 
 Measured (`tools/measure/surfaces.py`: distance from the default by the perceptual distance,
-levels matched; C2, C3, C4, C5; layer 13 is the on-screen keyboard's velocity 100):
+levels matched; C2, C3, C4, C5; layer 13 is velocity 100's):
 
 | | layer 4 | layer 8 | layer 13 | layer 16 |
 |---|---|---|---|---|
@@ -1370,7 +1375,7 @@ levels matched; C2, C3, C4, C5; layer 13 is the on-screen keyboard's velocity 10
 - **Weight alone is subtle at 50 and 200 %** (4-10 %, with loudness kept: the simulation's 9-17 %
   included a 5 dB change in level); its ends are plainer (25 %: 15-20 %, 400 %: 8-18 %), and with
   Edge it is the largest change here.
-- **Core** does nothing below its velocity and is Edge above it: at 25 % the on-screen keys are
+- **Core** does nothing below its velocity and is Edge above it: at 25 % velocity 100 is
   past it (13-16 %) and soft strikes aren't (0 %).
 - **Along the keyboard**: Edge 100 % at velocity 100 is 18 % at C1, 11 % at C6 and 2-3 % at C7 and
   A7 (17-22 % there on soft strikes): the top keys' few partials are already above the felt's
@@ -1414,7 +1419,8 @@ What it doesn't do:
   surface), and the **strike below A2** (band noise) and the **body's ring** aren't changed, as
   with Hardness.
 - **The page doesn't show Morph's hold on the other three**: their knobs stay where they were
-  and aren't read (the kit has no way to grey a control out: a kit gap).
+  and aren't read. The kit can now grey a control out (`enabledWhen`, API.md §9); the layout
+  doesn't use it yet.
 - Each key's own lumps in the force (reflections coming back under the hammer), which the
   simulation has and the shared curves leave out.
 
@@ -2139,15 +2145,16 @@ LFOs and shapes the synth has. Going from three LFOs to four moved *Tape Wow*'s 
 different (equally random) path; nothing else changed. Changing `standardLfos` or `shapes` again
 would do the same.
 
-The page puts all of this, the Partial Arp and the kit's arpeggiator in a **Synthesis** tab:
-one wide accordion (`ui/layout.json`), every panel folded but the matrix. The pattern panel's
+The page puts all of this in the **Synthesis** tab with the Partial Arp, Touch Point, Listening
+Point, the hammer's surface and the kit's arpeggiator: one wide accordion (`ui/layout.json`),
+every panel folded but the matrix. The pattern panel's
 fold toggle needed a kit fix (synthkit #26: it rewrote its own title).
 
 ## Multis
 
 `features.multi` (synthkit, API.md §5b): up to eight parts, each a whole engine of this piano
 with its own patch, voices, free strings and body, chosen by zones (key, velocity, channel). What
-makes piano right in one (docs/MODEL.md, Voices: a note's level; Space: the shared Room):
+makes the piano right in one (Voices, dampers and the rest: a note's level; Space: the shared Room):
 
 - **A note's level** (a zone's gain and fades, an echo's decay) reaches what the synth plays for
   the note: a −40 dB zone is 40 dB quieter in every window (test `zone-quiet`).
@@ -2174,24 +2181,27 @@ makes piano right in one (docs/MODEL.md, Voices: a note's level; Space: the shar
 
 ## What isn't modelled (yet)
 
-- **The damper's own fall** (its rate after landing): not in the recordings (Dampers, above); a
-  judgment within the measured grands'.
+Limits of the model. How far each leaves the renders from the recordings, and the other gaps
+measured against them, are in docs/TESTING.md, Known gaps in the numbers.
+
+- **The damper's own fall** (its rate after landing): not in the Salamander's recordings
+  (Dampers, above); a judgment within the measured grands'. The pianos with release recordings
+  have their own.
 - **Release velocity.** (The soft pedal is modelled, not measured: above.)
-- **Strings coupling each other** beyond the bank's one-way drive. The bank's
-  output doesn't feed back into the voices.
-- **The body ring follows one decay per band.** It's a few dB strong at
-  0.4–1 s and weak at 2–3 s on many keys.
-- **Partials 13–24** come out about 5 dB weak at 0.4 s.
-- **A6's** attack brightens less from soft to loud than the recordings at 2-4 kHz.
+- **Strings coupling each other** beyond the bank's one-way drive. The bank's output doesn't feed
+  back into the voices, and the pedal doesn't lengthen a note's own aftersound as a real one does
+  (Sympathetic resonance).
+- **The body ring follows one decay per band**, and is band noise rather than the strings it
+  mostly is (What the ring is).
 - **The strike's finer changes with velocity** (one response per key, shaped by a shelf and two
   gains), and **between the measured keys** (the nearer key's response).
-- **The top octave and a half** (C6 up) is the weakest measured region (22 %; C8 42 %). C5 and
-  nearby, long the weakest, is at 5.5 % since the recorded strike.
-- **A soft C4's 62 Hz thump** is ~20 dB too strong.
-- **The room.** The recordings are close-miked; the Space reverb is generated (image sources
-  and a feedback network), not measured from a hall.
+- **The room.** The recordings are close-miked (the Iowa piano's hold a studio's reverberation,
+  which isn't played); the Space reverb is generated (image sources and a feedback network), not
+  measured from a hall.
 - **The treble's partials** mostly keep the older description: above C6 the modal fit seldom
   beats it on these noisy envelopes.
+- **Borrowed parts on the other pianos**: the Salamander's pedal noises and simulated hammer
+  surface on all four, and its key release and dampers on the Iowa Steinway (Other pianos).
 
 ## Parameters
 
@@ -2223,9 +2233,10 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Restrike | `string.restrike` | a key struck while it rings: 0 % hands the old vibration over (the default), 100 % adds the new strike to it, less what the felt takes |
 | Top Dampers | `string.topdampers` | None above E6 / All keys |
 | Resonance | `string.resonance` | sympathetic drive |
-| Width, Reverb, Space… | `space.*` | stereo width; the reverb (Space, above) |
+| Width, Reverb, Space… | `space.*` | stereo width (`space.width`); the reverb: `space.room` (Reverb), `space.type`, `.decay`, `.size`, `.damping`, `.predelay`, `.early`, `.lowcut`, `.highcut` (Space, above) |
 | Touch Point | `touch.*` | a finger on the strings: harmonics and mutes (Touch Point, above); Press 0 by default |
 | Listening Point | `listen.*` | where along the string the sound is taken (Listening Point, above); Depth 0 by default |
+| Key Map Depth | `keys.depth` | scales every key map's departure (Key maps, above); the maps themselves are custom state (`keys`), not parameters |
 | Partial Arp | `parp.*` | the partial arpeggiator (The partial arpeggiator, above); Off by default. `arp.*` until patchVersion 2 |
 | Arpeggiator / Sequencer | `arp.*` | synthkit's (API.md §4b); Off by default (The kit's arpeggiator and sequencer, above) |
 
@@ -2238,8 +2249,9 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 - **Component.** One complex one-pole resonator that a voice runs. A mode is one component; so are a
   partial's older-description parts (prompt, burst, aftersound), its beating partners, its swell twin and
   the soft pedal's copies.
-- **Layer (velocity layer).** One of the 16 velocities recorded per key. Layers are counted from 1 in
-  prose (layer 13 is the one the on-screen keyboard's velocity 100 plays) and from 0 in the code.
+- **Layer (velocity layer).** One of the engine's 16 tone layers per key: the Salamander's 16 recorded
+  velocities; a piano recorded at fewer has its own spread over the 16 (Other pianos). Layers are
+  counted from 1 in prose (layer 13 is the one velocity 100 plays) and from 0 in the code.
 - **AB pair.** The recordings' two microphones. Every level, phase and noise band is kept per mic.
 - **Envelope, heterodyne.** A partial's level over time, read by shifting it down to 0 Hz and averaging
   with a triangular window.

@@ -1,6 +1,6 @@
-// Piano: a modal piano whose strings are measured from a real one (a choice of real ones: the
-// Salamander's Yamaha C5, the Iowa MIS Steinway B and VCSL's Kawai grand, src/Instruments.h; the
-// Salamander below).
+// Piano: a modal piano whose strings are measured from a real one (a choice of five: the
+// Salamander's Yamaha C5, the Iowa MIS Steinway B, and VCSL's Kawai grand, Knight upright and
+// 1890s Steinway B, src/Instruments.h; the Salamander below).
 //
 // Each key is a bank of decaying sine partials. Everything about them comes
 // from measurements of the Salamander Grand Piano V3 recordings
