@@ -23,7 +23,11 @@ change. `docs/MODEL.md` explains what is being tested.
 - **Separate the data from the engine.** When a note is wrong, first check
   whether the *stored* curve already disagrees with the recording (a data
   problem) or the *model* disagrees with the stored curve (an engine problem).
-  That's what `tools/measure/partials.py` shows.
+  That's what `tools/measure/partials.py` shows. Several bugs showed only as
+  "everything else is too loud": check the fundamental first.
+- **Measure the recording and the model on the same quantity** before changing
+  anything the owner reports: it tells the sample's character from an engine
+  fault (MODEL.md, When the owner hears something wrong).
 - **Look where the error is, not only at totals.** A band's total level can
   be right while its energy is in the wrong place: flat noise between the
   partials (hiss) where the piano has it at the partials. `between.py`
@@ -32,8 +36,8 @@ change. `docs/MODEL.md` explains what is being tested.
   model were made on aggregates over many keys and layers: `between.py` covers
   13 keys × 3 layers.
 - **Check every velocity, not a sample of them.** PR #8's first version was
-  calibrated on three layers, and the 13th, which the on-screen keyboard
-  plays, had 10–25 dB too much noise on a few keys.
+  calibrated on three layers, and the 13th, which velocity 100 (the computer
+  keys) plays, had 10–25 dB too much noise on a few keys.
 - **Measure the old build too.** Keep the previous binary and run the same
   measurement on both. A change is kept only if the aggregate improves, and any
   measure that got worse is reported.
@@ -182,6 +186,11 @@ and keep the bass from getting further from its recordings on the distance alone
 | `mod-shape.json` | *Beat Pump* (Shape 1 on Beat, a dip and recovery, on `sk.level`): a chord pumping at 2 Hz (120 bpm), ~10 dB deep. The curve starts and ends at full level: a curve that jumps at its restart clicks, and its click lands in a different block in the browser (the comparison failed at −20 dB) |
 | `mod-lfo-rate.json` | a tremolo (LFO 1 on `sk.level`) whose rate a 4-bar Shape ramps up (`shape1` → `lfo1.rate`, synthkit #27): 3.4 Hz at 0.5-2 s, 7.7 Hz at 2.5-4 s, 17 Hz at 4.5-6 s. Before #27 such a route did nothing |
 | `mod-lfo-depth.json` | the owner's report: Shape 1 (Note, the default curve falling over a bar) → LFO 1 Depth −100 %, LFO 1 (Global) → Pitch Offset 2 %. The vibrato fades in: 61, 81, 91, 96 cents p-p in successive half seconds from 0.25 s (before synthkit #28: 99, 97, 95, 96, the same as no route; with a Per Voice LFO too) |
+| `key-maps.json` | *Neglected Upright* (every key map): a phrase, above −48 dB at 4.3 s, silent at 6.6 s, limiter under 1 dB |
+| `key-maps-extreme.json` | every map at its extreme, Key Map Depth 200 %: loud chords across the keyboard and soft single notes, silent at 3.6 s (keys above E6 kept out: they have no dampers) |
+| `prepared.json` | *Prepared Sonata* (bolts and mutes): a phrase, above −48 dB at 3.2 s, silent at 5.6 s, limiter under 1 dB |
+| `prepared-gongs.json` | *Bolted Gongs* (a bolt on every key from C2 to C6): a staccato run, limiter under 1 dB |
+| `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json` | the other pianos (`tone.piano` 1-4, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
 | `mod-phrase.json` | *Tidal Arp* (Shape 1 Free over 4 bars on `arp.phraseSustain`, LFO 4 on Hardness): a latched arpeggio swelling ~10 dB and back over 8.7 s, silent after all-notes-off |
 
 CI also builds the browser page and runs `synthkit/web/test/browser-test.cjs`
@@ -251,7 +260,7 @@ Steinway against their own release recordings. Today:
 | loudness against the Salamander, rendered at velocity 40-127 (`perceptual.loudness`, median of 30 keys) | within 0.5 dB-equivalent at every velocity; A0-B2 2.1-3.3 quieter, C5-B6 0.6-1.5 louder | the median within ~1 dB; the bass is the piano's (MODEL.md, The Steinway B) |
 | peaks: `tests/iowa.json`'s velocity-120 chord | limiter 2.5 dB (the Salamander's pedalled glissando 1.0) | its notes' crest factors follow the recordings |
 | `stress.py` with `tone.piano=1`, balanced and overlap, and with `string.restrike=100` | 0 of 300 passages ringing | |
-| `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | the page is 9.7 MB with three pianos (4.6 MB with one) |
+| `bench-web.cjs` with `tone.piano=1`, pedalled glissando | 4.3× realtime (the Salamander's 4.2× on the same machine) | |
 
 The Kawai grand (VCSL), `--sal "<VCSL>/Chordophones/Zithers/Grand Piano, Kawai"` (engine layers 4, 8,
 12, 15 are its v1-v4):
@@ -381,9 +390,10 @@ Also:
   7-9 % from Edge 25 %: no control of its own. Wear 100 % is 5-19 % (C2-C5; most at C4).
   `--uneven` plays each key from C3 to C5 at Uneven 100 %: 8 % (median; 0-22 %), neighbours 8 %
   apart.
-- `panel.cjs`: plays the page in Chromium. The velocity graph must fill in,
-  the on-screen keyboard plays velocity 100, pressing the graph at its left, middle and right
-  strikes velocity 19, 64 and 121 (as the engine reports them), and nothing reaches the console.
+- `panel.cjs`: plays the page in Chromium. The velocity graph must fill in, pressing it at its
+  left, middle and right strikes velocity 19, 64 and 121 (as the engine reports them), and
+  nothing reaches the console. It also prints the velocity a click near a key's top, middle and
+  bottom plays (the kit's keyboard plays louder towards the front edge since 8061b44).
 - `settings.py`: can the Playing settings, Stiffness and Resonance be heard? Each at its ends
   against the default, by the perceptual distance (no recordings needed). Playing at velocity
   30 / 64 / 100: Touch 33-84 / 42 / 6-15 %, Dynamics 38-103 / 18-37 / 2-5 %, Tone Range 3-52 /
@@ -417,9 +427,11 @@ plays random passages of fast repeats, chords, overlapping notes and pedal
 changes. It is the kit's (synthkit API.md §10; it began here). `--keys 21-88` keeps the keys to
 A0–E6, so every key has a damper, and `space.room=0` keeps the reverb's tail out: with both, it
 plays exactly the passages this repo's own version did. It reports any passage
-still sounding (above −80 dBFS) 3 s after everything was released. Healthy: 0
-failures in both modes. A failing passage is saved as `/tmp/stuck_<seed>.json`
-to render and investigate.
+still sounding (above −80 dBFS) 3 s after everything was released (`--tail S` changes that:
+8 s for the 1890s Steinway, 12 s for the Knight, whose released bass rings for seconds as
+recorded; `tone.piano=N` picks the piano). Run it on each factory multi too (`--multi
+multis/<m>.json`). Healthy: 0 failures in both modes. A failing passage is saved as
+`/tmp/stuck_<seed>.json` to render and investigate.
 
 ### Speed: `synthkit/web/test/bench-web.cjs`
 
@@ -446,16 +458,17 @@ sound: every render of `--check` compares equal with `cmp`, and so do renders at
 left with the Space on is the kit's convolver (a quarter of the demo natively), then the voices
 and the sympathetic bank.
 
-The modes
-cost the same as the description they replace: a modal partial is 4-12 components, where the
-prompt, burst and aftersound with their beating partners were up to 18. The cost comes from the
-sympathetic string bank and the steeper noise filters. Healthy: the worst case no slower than
-main's on the same machine. The Space reverb (Hall, the default) costs what the room it replaced
-did (about 2.6 % of a core natively): the worst case measured 0.7-0.8× against main's 0.7× on the
-same machine. The Partial Arp adds about 7-13 % when on. The recorded strike is about 9 % cheaper than the band noise it replaces (a sample read and a
-shelf per mic, against ten bands of filtered noise). The page is 4.6 MB (2.9 MB before the
-recorded strike: 1.3 MB of it is the strikes, 22 keys × 2 mics × 0.3 s of 16-bit samples;
-2.3 MB before the modes).
+What costs what: the modes cost the same as the description they replace (a modal partial is
+4-12 components, where the prompt, burst and aftersound with their beating partners were up to
+18); the sympathetic bank and the steep noise filters are the rest of the voice's cost. The Space
+reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp adds about 7-13 %
+when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
+worst case no slower than main's on the same machine.
+
+**The page's size.** 14.7 MB with five pianos: each adds about 2.5 MB (its tables and its recorded
+strikes; the Salamander's are 1.3 MB, 22 keys × 2 mics × 0.3 s of 16-bit samples). One piano was
+4.6 MB, 2.9 MB before the recorded strike and 2.3 MB before the modes. Loading pianos on demand is
+worth considering before adding more.
 
 ### The reverb: `tools/space.py`
 
@@ -470,12 +483,17 @@ any measurement against the recordings: they all render with Reverb 0.
 
 ### Controls that change the model: defaults stay exact
 
-Hardness, Strike Point, Stiffness and Overtone Decay change the piano around what was measured, so their defaults must leave
-it exactly as measured: renders of `tests/*.json` with the previous build and this one are compared
-byte for byte (`cmp`). The same holds for the creative and room controls: Restrike at 0 %, Touch Point at Press 0, Listening Point at Depth 0, the Partial Arp Off
-(and, on, Group Single with Width 0 must render as its first version did), and Reverb 0, which
-must be the dry piano byte for byte (every measurement renders with it). What they do is checked by sweeping them (attack level, centroid and share
-above 2 kHz per key; MODEL.md has the numbers) and by listening (a page of renders on the PR).
+Every control that departs from the measured piano must leave it exactly as measured at its
+default: renders of `tests/*.json` with the previous build and this one are compared byte for byte
+(`cmp`). Today that covers Hardness 0 %, Strike Point 12 % (at any Strike Depth), Edge, Weight and
+Core at their defaults and Morph on at Material 0 %, Wear and Uneven 0 %, Soft Pedal 0 %, Stiffness
+100 %, Overtone Decay 0 %, Restrike 0 %, Pedal 0 dB, neutral key maps (and a Mute alone, without a
+bolt or wedge), Touch Point at Press 0, Listening Point at Depth 0, the Partial Arp Off (and, on,
+Group Single with Width 0 must render as its first version did), the kit's arpeggiator off, no
+modulation routes, and Reverb 0, which must be the dry piano (every measurement renders with it).
+A change to one piano leaves the others bit-identical, and a speed change leaves everything
+bit-identical (below). What the controls do is checked by sweeping them (MODEL.md has the numbers)
+and by listening (a page of renders on the PR).
 
 ## What to run after which change
 
@@ -500,7 +518,11 @@ above 2 kHz per key; MODEL.md has the numbers) and by listening (a page of rende
 | the Space reverb | + renders at Reverb 0 against the previous build, byte for byte; `tools/space.py` (re-trim `trimDb` if a level moved); `bench-web.cjs`; switch spaces and move Size while a tail rings, and listen for clicks |
 | modulation (destinations, LFOs, Shapes) | + renders with no routes against the previous build, byte for byte (a scenario that routes a Drift or S&H LFO changes when the LFO or shape count does: see MODEL.md); the `mod-*` scenarios, and a look at what moves (the tremolo's ripple and the pump's rate, the wow's pitch track, the phrase's swell); `stress.py` with a route moving the strings; browser vs native on `mod-shape.json` |
 | the preparations (Bolt, Wedge, Free, their gains) | + renders with no Prepared maps against the previous build, byte for byte (and a Mute alone); `tools/make_werner_preset.py` then `tools/measure/prepared.py` (and `--fits`), `keymaps.py`; `stress.py` with *Measured Preparation*'s maps |
-| the page (UI) | + `browser-test.cjs`, `panel.cjs`, and screenshots of both tabs (the browser test shows only the first: click **Synthesis** and open a few panels with Playwright) |
+| the page (UI) | + `browser-test.cjs`, `panel.cjs`, and screenshots of every tab (the browser test shows only the first: click **Keys** and **Synthesis** and open a few panels with Playwright) |
+| speed (the SIMD loops, `src/Simd.h`) | + `cmp` every `--check` WAV against the previous build, and renders at `--block` 1, 7 and 37 and `--sr 44100` (the leftover-sample paths), and a `-DPIANO_SIMD_SCALAR` build; `bench-web.cjs` on a Release build only |
+| one piano's data, or a new piano | + `cmp` the other pianos' renders against a worktree build of main; `run_all.py --sal <its recordings>`; `stress.py` with `tone.piano=N` and its `--tail`; loudness against the Yamaha; `dampers.py` against its release takes (MODEL.md, Adding a piano) |
+| the key maps | + renders with neutral maps against the previous build, byte for byte; `keymaps.py`; `stress.py` with a preset's maps |
+| a multi, or what a note's level reaches | + `zone-quiet`, `echo-restrike`; `stress.py --multi multis/<m>.json` for each factory multi |
 
 ## Known gaps in the numbers
 
@@ -515,7 +537,7 @@ played at their pitch. See `neighbour.py`, above.)
   level, and the owner heard the strike as weak without it, but the distance's attack score
   for C3-F#3 went slightly up with it (9.0 → 10.1 %): it places the energy as a fast mode on
   each partial, which isn't quite where the recording has it.
-- **The distance can't tell noise from tone within a band.** In this PR's first version the
+- **The distance can't tell noise from tone within a band.** In PR #9's first version the
   strike's band noise was re-measured against the modes, which hold less of a partial's energy in its
   first milliseconds than the older burst does; the difference became knock, up to 25 dB too
   strong at 1-2 kHz on C5 and D#5. The owner heard it as noise in the attack; the distance

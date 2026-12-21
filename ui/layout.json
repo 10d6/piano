@@ -353,7 +353,7 @@
                 },
                 {
                   "kit": "modMatrix",
-                  "info": "Routes from a source (an LFO, a Shape, velocity, the key, a random value per note, the mod wheel, the beat, the arpeggiator's envelopes…) to the piano's controls. Tone and hammer settings are read as each note is struck, so a route there gives each note its own tone; the strings' Sustain, Unison, Dampers and Overtone Decay and the Partial Arp follow it as notes ring; Space and the phrase envelope follow sources shared by all notes (Global LFOs, Shapes on Bar, Beat or Free, the wheel, the beat). Pitch and Level (vibrato, tremolo) move every note.",
+                  "info": "Routes from a source (an LFO, a Shape, velocity, the key, a random value per note, the mod wheel, the beat, the arpeggiator's envelopes…) to the piano's controls. Tone and hammer settings are read as each note is struck, so a route there gives each note its own tone; the strings' Sustain, Unison, Dampers and Overtone Decay, Touch Point, Listening Point and the Partial Arp follow it as notes ring; Space, Resonance and the phrase envelope follow sources shared by all notes (Global LFOs, Shapes on First Note, Bar, Beat or Free, the wheel, the beat). Pitch and Level (vibrato, tremolo) move every note.",
                   "collapsed": false
                 }
               ],

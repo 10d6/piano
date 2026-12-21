@@ -1,6 +1,6 @@
 # Piano
 
-A modelled grand piano built on [synthkit](https://github.com/10d6/synthkit). It
+A modelled piano built on [synthkit](https://github.com/10d6/synthkit). It
 runs in the browser (one ~15 MB HTML file) and as a VST3 / AU plugin. It plays five measured
 pianos, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
 the University of Iowa's Steinway B, VCSL's Kawai grand, VCSL's Knight upright and VCSL's 1890s
@@ -10,7 +10,7 @@ How it's modelled, in detail: [`docs/MODEL.md`](docs/MODEL.md). How it's
 tested against the real piano: [`docs/TESTING.md`](docs/TESTING.md).
 
 Each key is a bank of decaying sine partials, and everything about them is **measured from
-recordings of a real grand**. The one thing taken from the recordings as sound is each key's
+recordings of a real piano**. The one thing taken from the recordings as sound is each key's
 strike, 0.3 s with its partials removed (below):
 
 - partial frequencies, from each string's stiffness (inharmonicity), and the
@@ -164,13 +164,8 @@ pitch, is as far (24.6 %, `tools/measure/neighbour.py`). It is how much one stri
 the next.
 `docs/TESTING.md` has every measure, today's numbers and the known gaps.
 
-For the partials that keep the older description, the unison beat's depth is measured as one
-sinusoid at the strongest beat rate, which underestimates how much a real unison's envelope
-fluctuates; `BEAT_SCALE` in `tools/make_header.py` (1.8) is calibrated so the model's envelopes
-fluctuate about as much as the recordings'.
-
 **Load.** A pedalled glissando over all 88 keys, the heaviest thing a pianist
-can do, costs the same with the modes as before them (docs/TESTING.md). A
+can do, plays at about 4.4× realtime in the browser (docs/TESTING.md, Speed). A
 load guard drops the quietest partials first if more than 4000 are sounding.
 
 ## Other pianos
@@ -188,11 +183,11 @@ each; notes already ringing keep their piano when you switch.
   Its own balance is kept (its microphones sat over the bass and treble strings: the mid treble is
   brighter and louder, the low bass quieter: its fundamental is weaker than the Yamaha's from E2 to
   D♯4, partly the piano, partly the recording), and it is set to sound as loud as the Yamaha by ear.
-  It lands a median 11.8 % from its recordings (the Salamander 8.5 %; docs/TESTING.md), weakest at
+  It lands a median 11.5 % from its recordings (the Salamander 8.5 %; docs/TESTING.md), weakest at
   pp in the top octave, where its recordings are near the room's noise. Try *Steinway B*.
 - **Kawai grand (VCSL)**: the Versilian Community Sample Library's Kawai grand (CC0), recorded at
   four velocities on 38 keys at their natural levels. The engine takes 30 of them (in the middle the
-  recorded whole tones nearest a minor third apart). It has the widest dynamics of the three (about
+  recorded whole tones nearest a minor third apart). It has the widest dynamics of the five (about
   34 dB from its softest layer to its loudest): as loud as the Yamaha by ear from velocity 100 up,
   7 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
   strings drifted a little between them, so most of its middle partials keep the per-layer decay
@@ -203,7 +198,7 @@ each; notes already ringing keep their piano when you switch.
   Salamander's (not recorded). Try *Kawai Grand*.
 - **Knight upright (VCSL)**: the Versilian Community Sample Library's Knight upright (CC0), recorded
   at two velocities on 45 keys a whole tone apart. Its two layers are close (6-8 dB apart), so its
-  dynamics are the narrowest of the four: as loud as the Yamaha at velocity 100-127, 7 dB louder at
+  dynamics are the narrowest of the five: as loud as the Yamaha at velocity 100-127, 7 dB louder at
   40 (Dynamics widens that). It lands a median 9.7 % from its recordings (bass 8.8, middle 8.0, C6 up
   17), the closest of the other pianos. Its key-up is its own, from VCSL's release recordings, and
   its dampers are an old upright's: weak in the bass, so a released bass note rings on for several
@@ -213,7 +208,7 @@ each; notes already ringing keep their piano when you switch.
   note's level, so its velocity layers' loudness was lost; its release recordings weren't, and they
   put the layers back (the soft one 19 dB, the middle one 8 dB under the loud one). Rendered, it
   follows the Yamaha's loudness within about a dB at every velocity. It lands a median 11.5 % from
-  its recordings (bass 9.5, middle 9.2, C6 up 23). Its key-up is its own, from those release
+  its recordings (bass 9.6, middle 9.2, C6 up 23). Its key-up is its own, from those release
   recordings (the bass rings on for a few seconds); its pedal's noises are the Salamander's. Try
   *Steinway B 1890s*.
 
@@ -283,14 +278,16 @@ split across the keyboard or layered, by key and velocity (**Layers**), into one
 (**FX**: the Room; a voice with **Own FX** keeps its own Space). The sound menu has three factory
 multis: *Prepared Below* (the grand above middle C, *Prepared Sonata* below), *Felt Layer* (a
 felt-muted piano joining the grand as you play softer) and *Octave Bass* (below middle C, the
-grand doubled an octave down). In them the extra voices don't make a second pedal sound (the new
+grand doubled an octave down). In them the extra voices don't make a second pedal sound (the
 **Pedal** control, in Tone), and a layered voice doesn't make its keys' noise or the strings' halo
 twice either (Key & Pedal and Resonance down). Each voice costs as much as a piano: a layer
-plays smoothly in the plugin, but may not keep up in the browser.
+plays smoothly in the plugin; in the browser it hasn't been tried since the page got faster
+(docs/MODEL.md, Multis).
 
-**The page** has two tabs. **Piano** holds the instrument (Playing, Tone, Strings, Space).
-**Synthesis** holds the creative parts, each folding at its title: Partial Arp, Touch Point, Listening Point, Arp / Sequencer,
-its pattern, note and phrase envelopes, LFO 1-4, Shape 1-4 and the Mod Matrix (open by default).
+**The page** has three tabs. **Piano** holds the instrument (Playing, Tone, Strings, Space).
+**Keys** holds the key maps. **Synthesis** holds the creative parts, each folding at its title:
+Partial Arp, Touch Point, Listening Point, Hammer Surface, Arp / Sequencer, its pattern, note and
+phrase envelopes, LFO 1-4, Shape 1-4 and the Mod Matrix (open by default).
 Level, pan, transpose, scale and echo are on the voice strip above the tabs. The page remembers which tab and panels you left open; **Modulate…**
 (right-click a knob) opens the matrix wherever it is.
 
@@ -347,8 +344,8 @@ python3 -I tools/analyze_mech.py ../salamander tools/salamander_mech.json       
 python3 -I tools/analyze_dampers.py ../salamander tools/salamander_dampers.json   # the residual ring after the dampers land (harm*), and when they land
 python3 -I tools/analyze_hammer.py tools/salamander.json tools/salamander_hammer.json   # the hammer's spectrum (from the partials)
 python3 -I tools/analyze_point.py tools/salamander.json tools/salamander_point.json     # each key's strike point (from the partials)
-python3 -I tools/analyze_surface.py     # the hammer's surface curves, from the simulated felt → tools/salamander_surface.json (rerun after hammer_sim.py fit)
-python3 -I tools/hammer_sim.py fit      # before it, optional: the simulated hammer's felt per key → tools/salamander_hammer_sim.json (~10 min on two cores; `check` first)
+python3 -I tools/hammer_sim.py fit      # optional: the simulated hammer's felt per key → tools/salamander_hammer_sim.json (~10 min on two cores; `check` first)
+python3 -I tools/analyze_surface.py     # the hammer's surface curves, from the simulated felt → tools/salamander_surface.json
 python3 -I tools/make_header.py tools/salamander.json src/PianoData.h
 # then build, and calibrate the band noise against the recordings (3 passes, make_header and a build between;
 # it skips keys with a recorded strike, so today it changes nothing):
@@ -411,6 +408,25 @@ layers' levels from its release takes).
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)
 
+What to rerun after what (docs/TESTING.md, What to run after which change, has the checks):
+
+- Everything downstream of `analyze.py` uses its partials: after it, rerun `analyze_onset.py`,
+  `analyze_modes.py` and the rest above. `analyze_mech.py` is independent of them.
+- `analyze_modes.py` caches each key in `<tmp>/piano-modes/`: delete it after changing the script.
+  After it: `analyze_noise.py`, `analyze_body.py`, `make_header.py`, build, `calibrate_noise.py`
+  ×3, `choose_modes.py`, `calibrate_attack.py` ×3 (clear `attack_adjust` first).
+- Re-analysing resets nothing: the noise corrections live in `salamander_noise.json` (`adjust1`,
+  `adjust2`); clear them first if the noise analysis changed.
+- `analyze_strike.py` (its notches follow the partials) after `analyze.py` or `analyze_modes.py`,
+  and after anything that moves the engine's attack; `analyze_hammer.py` and `analyze_point.py`
+  after `analyze.py` or `analyze_modes.py`; `hammer_sim.py fit` after those, then
+  `analyze_surface.py` and `make_header.py`.
+- `analyze.py` takes about 25 minutes on one core: run halves of the key list in parallel and
+  combine them with `--merge` (see `main()`).
+- The Salamander's committed headers were converted from the single-piano ones, not regenerated:
+  regenerating moves 4 lines of `noiseLevels` (the solver differs by scipy version) and, by
+  today's `repair`, its F♯7 and C8 (docs/MODEL.md). Its renders must stay bit-identical.
+
 ## Playing it
 
 - **In the browser:** every PR gets a preview link (posted on the PR), and
@@ -439,11 +455,11 @@ The browser page and the plugins are built the same way as in synthkit: see
 | `synth.json` | identity (name, IDs, plugin codes) and kit features |
 | `src/` | the sound engine (`Synth.cpp`), the reverb (`Reverb.h`), each piano's measured data and recorded strikes (`PianoData.h`/`PianoStrike.h` for the Salamander, `IowaData.h`/`IowaStrike.h` for the Steinway B, `KawaiData.h`/`KawaiStrike.h` for the Kawai, `KnightData.h`/`KnightStrike.h` for the Knight, `SteinwayData.h`/`SteinwayStrike.h` for the 1890s Steinway, all generated), their shared shapes (`PianoCommon.h`) and the list of pianos (`Instruments.h`) |
 | `docs/` | how it's modelled (`MODEL.md`) and tested (`TESTING.md`) |
-| `tools/` | measuring the recordings, calibrating, comparing with them, stress test, browser benchmark, the reverb's levels and decays (`space.py`) |
+| `tools/` | measuring the recordings (`piano_source.py` opens each set; `analyze_releases.py` for a piano's own release takes; `level_piano.py` its level), calibrating, writing the headers (`make_header.py`), comparing with the recordings, the simulated hammer (`hammer_sim.py`), *Measured Preparation*'s builder (`make_werner_preset.py`), the reverb's levels and decays (`space.py`). The stress test and browser benchmark are synthkit's (`synthkit/tools/stress.py`, `synthkit/web/test/bench-web.cjs`) |
 | `tools/measure/` | every measurement against the recordings (`README.md` there), the perceptual distance first |
 | `tools/listen/` | a blind listening test page against the recordings, and its analysis against the perceptual distance; A/Bs of the strike (`ab_strike.py`) and the body's ring (`ab_ring.py`) against their recorded versions |
 | `presets/` | factory presets (`init.json` is what a new instance starts on) |
 | `multis/` | factory multis (API.md §5b) |
 | `tests/` | render scenarios checked in CI |
-| `ui/layout.json` | the panel layout (and `ui/custom.js` for custom widgets, `ui/style.css` for styles, or `ui/page.js` for a page of the synth's own: API.md §9a) |
+| `ui/` | the panel layout (`layout.json`, with each control's description in `paramInfo`), the custom widgets (`custom.js`: the playable velocity graph, the key maps) and styles (`style.css`) (API.md §9) |
 | `synthkit/` | the kit, as a pinned submodule |

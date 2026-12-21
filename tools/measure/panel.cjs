@@ -1,6 +1,6 @@
 // The page in Chromium, played: checks the velocity graph fills in, that the on-screen
-// keyboard plays (at velocity 100, whatever the click height or computer key), that pressing
-// the velocity graph strikes soft to hard, and that
+// keyboard plays (louder the nearer a key's front edge it is clicked, velocity 20-127; the
+// computer keys always 100), that pressing the velocity graph strikes soft to hard, and that
 // nothing goes to the console but a web-font request; saves a screenshot.
 //
 //   node tools/measure/panel.cjs build-web/web/piano.html [out.png]
