@@ -1419,8 +1419,8 @@ What it doesn't do:
   surface), and the **strike below A2** (band noise) and the **body's ring** aren't changed, as
   with Hardness.
 - **The page doesn't show Morph's hold on the other three**: their knobs stay where they were
-  and aren't read. The kit can now grey a control out (`enabledWhen`, API.md §9); the layout
-  doesn't use it yet.
+  and aren't read. The kit can now grey a control out (`enabledWhen`, API.md §9); using it
+  for Morph is planned.
 - Each key's own lumps in the force (reflections coming back under the hammer), which the
   simulation has and the shared curves leave out.
 

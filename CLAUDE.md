@@ -12,7 +12,7 @@ from CI at milestones.
    the page is missing something, note it and fix the doc in a synthkit PR.
 2. **Don't edit `synthkit/` here.** Kit changes go to the synthkit repo; this
    repo then moves the submodule to the new commit in its own PR.
-3. **Real-time safety** (API.md §4a): no allocation, locks, I/O or exceptions
+3. **Real-time safety** (API.md §4a, its last subsection, Real-time rules): no allocation, locks, I/O or exceptions
    in `start`, `release`, `render`, `processGlobal`, `processEvents`, `tune`,
    `allocateVoice`. Allocate in `prepare`. No `throw`/`catch` anywhere.
 4. **Stable identifiers.** Parameter IDs, `synth.json` `id`, `pluginCode`,
@@ -198,8 +198,8 @@ Descriptions and numbers are in docs/MODEL.md under each part's name.
 - **The hammer's surface: Edge, Weight, Core, Morph + Material** (`hammer.*`; `strike`,
   `surfDbAt`, `surfComp`): the simulated hammer as three curves (`analyze_surface.py` →
   `salamander_surface.json`). Hardness is the owner's to keep as it is. Morph on: Material sets the
-  three and their own values aren't read (the owner's design; the page doesn't grey them out yet:
-  the kit's `enabledWhen` would). The Material stops (`kMaterial`) are a judgment. `surfComp` is its own loop:
+  three and their own values aren't read (the owner's design). **Planned**: grey Edge, Weight and
+  Core out while Morph is on, with the kit's `enabledWhen` (API.md §9; the owner agreed). The Material stops (`kMaterial`) are a judgment. `surfComp` is its own loop:
   don't fold it into `pointComp`'s, which must stay bit-identical. Lessons: the felt's spectrum is
   a cliff (−12 (f/f12)^γ), not a corner and a slope; one γ for every key made C4-C5 twice as strong
   as their own simulation; shared curves, not per-key ones, or neighbouring keys answer unevenly;
@@ -337,7 +337,7 @@ Descriptions and numbers are in docs/MODEL.md under each part's name.
 - Closed, and used: half-pedalling (`sk.halfPedal`, `ctx.pedal()`), sostenuto, keyboard velocity
   from where a key is clicked, multis (`features.multi`), the shared Room and `MidiEvent::gain`.
 - Closed, not yet used: release velocity (`ctx.releaseVelocity()`), greyed-out controls
-  (`enabledWhen`, for Morph), `cc.N` mod sources, the EQ.
+  (`enabledWhen`: planned for Morph), `cc.N` mod sources, the EQ.
 - Open (candidates for synthkit PRs): velocity on the computer keys (always 100); API.md silent on
   a restarted voice's gain (applied to the whole voice, at once); `bench-web.cjs` without multis;
   a part's own name in a multi file (other than an inline patch's); parameter access in
