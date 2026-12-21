@@ -18,6 +18,7 @@ checked against the real piano.
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
+  - [When the owner hears something wrong](#when-the-owner-hears-something-wrong)
 - [The measured piano](#the-measured-piano)
   - [The partials](#the-partials)
   - [The strike](#the-strike)
@@ -405,18 +406,85 @@ a key the set doesn't have is its nearest recorded one, transposed (`Audited.res
 
 ### Adding a piano
 
+**Before you start: audit the recordings.** Every set so far held a surprise that the pipeline
+would have measured as the piano's own sound. Look for these first:
+
+- **Which key each file is.** VCSL's names slip (often an octave): take keys from
+  instrument-research's audit (`piano_<set>_notes.csv`), never from the names.
+- **Whether levels are natural.** The 1890s Steinway's note files were normalised, so its layers'
+  loudness was lost; its release takes weren't, and matched to the notes they restored it
+  (`SteinwayVCSL.LAYER_DB`). Compare peaks across layers: layers at nearly the same level are
+  suspect. Check release takes separately (they may be normalised when the notes aren't, or the
+  other way round).
+- **Whether the layers are one take.** The Kawai's are separate takes (the strings drifted between
+  them), so shared modes fit only part of its middle; the Knight's two are one take and fit well.
+  `analyze_modes.py`'s log shows it: a mode error well under the decay shapes' (the Knight's 1-2 dB
+  against 3-7) means one take.
+- **How long the takes run.** Soft treble takes cut at 1-4 s (the Kawai's) limit the sustain.
+- **What the release takes carry.** A velocity per take (the Kawai's v2-v4), or none (the Knight's
+  "v0": `RELEASE_DYN`, a judgment that sets its key noise's level).
+- **The hum:** 50 or 60 Hz (the 1890s Steinway's is 60).
+- **The licence:** it mustn't restrict the piano's further than CC BY.
+
+**Choosing the 30 keys.** A key between measured ones plays the nearer one's modes (`spanFor`),
+so one unusual recording spreads to its neighbours. Space them near every minor third, but check
+for outliers: measure the swell after the strike (partials 2-8, how far they rise again after
+their first dip) across every recorded key, and score a recorded key the engine doesn't take
+against its own recording (`perceptual.case`). On the 1890s Steinway, G♯4's beating unisons
+(a 4-7 dB swell at 0.1-0.3 s, heard as a "wow") reached F♯4 and G4 until F♯4 was measured
+instead (F♯4 35-41 % from its own recording, then 19-25 %). Keys beyond the recorded range
+needn't be transposed: `spanFor` holds the ends.
+
+**The steps.**
+
 1. Teach `tools/piano_source.py` the set (an `Audited` one if instrument-research has audited its file
-   names): its keys (30, near every minor third A0-C8), its layers
-   and their engine layers (`virtual`), the soft/medium/loud groups, its hum, how to find each
-   file, and any key to substitute. Add it to `PIANOS`.
+   names): its keys, its layers and their engine layers (`virtual`), the soft/medium/loud groups
+   (`decay_groups`; with two layers, the medium one both together), its hum, how to find each file,
+   any key to substitute, and, if it has release takes, their folder, layer names and level
+   (`RELEASES`, `RELEASE_DYN`, `RELEASE_DB`). Add it to `PIANOS`.
 2. Run the pipeline (README, Measurement data) with its directory and `tools/<name>.json`, then
-   `tools/level_piano.py tools/<name>.json <its recordings> <the Salamander's>` before `make_header.py tools/<name>.json
-   src/<Name>Data.h`.
+   `tools/level_piano.py tools/<name>.json <its recordings> <the Salamander's>`, then (with
+   release takes) `tools/analyze_releases.py`: after `level_piano.py`, since the key noise is stored
+   at the piano's level (run before it, the Knight's came out 10 dB quiet). Then `make_header.py
+   tools/<name>.json src/<Name>Data.h`, the calibrations, the strike, `make_header.py` again.
 3. Include `<Name>Strike.h` in `src/Instruments.h`, append its Instrument to `kInstruments` (and
-   `kMaxModes`), and append its name to the Piano choice in `Synth.cpp` (append only: patches store
-   the index).
-4. A render test (`tests/<name>.json`), the numbers in docs/TESTING.md, the attribution and
-   licence in README. Check the licence first: it mustn't restrict the piano's further than CC BY.
+   `kMaxModes`), and append its name to the Piano choice in `Synth.cpp` and `NAMES` in
+   `make_header.py` (append only: patches store the index).
+4. A preset, a render test (`tests/<name>.json`; its `silentAfter` must allow for the piano's
+   dampers), the numbers in docs/TESTING.md, the attribution and licence in README.
+
+**Checks that differ by piano.**
+
+- The other pianos must stay bit-identical: `cmp` every `--check` render against a build of main
+  (a `git worktree`), not against renders saved from an older main.
+- `stress.py`'s `--tail` follows the dampers: 3 s for the grands, 8 s for the 1890s Steinway, 12 s
+  for the Knight, whose released bass rings for seconds, as recorded.
+- Loudness against the Yamaha at velocities 127 / 100 / 70 / 40 (`perceptual.loudness` on renders):
+  `level_piano.py` matches the loudest layer only, so a piano with close layers (the Knight's, 6-8
+  dB apart) plays soft notes louder than the Yamaha.
+- `dampers.py` against its release takes, where it has them.
+- Look for tools that name keys: "C3 is 48" and "the top keys are A7 and C8" broke on pianos not
+  recorded there (`make_header.py` now takes the first measured key from C3, `analyze_body.py` the
+  two top keys).
+
+### When the owner hears something wrong
+
+Measure the recording and the model on the same quantity before changing anything: it tells the
+sample's character from an engine fault. On the three reports about the newer pianos, it settled
+each a different way:
+
+- **Phasing on the Kawai's G♯3-E4:** the recordings fluctuate as much as the model, irregularly;
+  it was the sample (the owner agreed).
+- **A rattle after the Kawai's bass attack:** an engine fault. Bass keys borrowed C3's body ring at
+  the same layer, but C3's middle layers are nearly as loud as its loudest while the bass's top
+  bands fall 20 dB, so the ring stood 10-17 dB over the recordings at 2-8 kHz (How a piano with fewer layers is
+  stored, above). Found by turning each noise source off in turn (`tone.body`, `tone.hammer`,
+  `tone.mech` at −40) and comparing band levels with the recording.
+- **A "wow" on the 1890s Steinway's F♯4-A4:** real in G♯4's recording, spread to F♯4 and G4 by the
+  key choice (above).
+
+Compare energy over time and per mic, not single snapshots: snapshots made the Kawai C4's partials
+3-5 look 3-6 dB too loud where their energy over the first second was within ~1 dB.
 
 ## The measured piano
 
