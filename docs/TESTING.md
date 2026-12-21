@@ -302,18 +302,19 @@ layers 4, 10, 15 are its v2-v4, their levels restored: MODEL.md, The Steinway B 
 
 | Measure | Steinway B 1890s (VCSL) | Note |
 |---|---|---|
-| `perceptual.py`: 30 keys × v2-v4 | median 11.5 %, mean 14.5 %, attack 10.9, early 8.3, sustain 14.3; bass 9.5, middle 9.2, C6 up 23.3 %; v2 13.8, v3 11.4, v4 10.7 | layers 79 % apart (yardstick) |
-| worst notes | A♭7 at v2 70 %, D7 44 %, C7 38 %, A♭6 35 % | the top keys' few partials at the soft layer |
-| `compare.py` | 0.4–16.0 dB (C4 at v2 16.0; the rest lower) | |
-| `levels.py` | −0.3 / −0.1 / −0.2 / −0.2 / −1.7 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
-| `groups.py` | within ~2.3 dB | |
-| `ring.py` | −5…+3 dB at 0.3-0.6 s; +2 to −18 dB at 1-1.5 s, 9-37 dB weak at 2-3 s | |
-| `balance.py` | 14.6 dB mean \|diff\| | the recordings' noise in empty bands |
-| `fluctuation.py` | 3.6 dB against 4.5; L/R correlation 0.65 against 0.27 | |
+| `perceptual.py`: 30 keys × v2-v4 | median 11.5 %, mean 14.6 %, attack 10.7, early 8.4, sustain 14.2; bass 9.6, middle 9.2, C6 up 23.1 %; v2 13.6, v3 11.0, v4 10.9 | layers 78 % apart (yardstick) |
+| worst notes | A♭7 at v2 71 %, D7 43 %, F♯7 37 %, C7 35 % | the top keys' few partials at the soft layer |
+| the swell after the strike (partials 2-8, rise after their dip within 0.6 s, median at v3 / v4) | recordings: F♯4 0.9 / 0.7 dB, G♯4 7.1 / 4.4, A♯4 5.4 / 3.1; model: F♯4 4.0 / 1.3, G4 1.0 / 0.5, G♯4 6.5 / 4.9 (with G♯4 measured instead of F♯4: F♯4 8.3 / 3.8, G4 6.6 / 4.4) | the recordings' own beating unisons from G♯4 up (MODEL.md, The Steinway B 1890s) |
+| `compare.py` | 0.4–15.6 dB (C4 at v2 15.6; the rest lower) | |
+| `levels.py` | −0.5 / −0.1 / −0.1 / −0.1 / −2.4 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
+| `groups.py` | within ~2 dB | |
+| `ring.py` | −9…+3 dB at 0.3-0.6 s; +3 to −19 dB at 1-1.5 s, 9-39 dB weak at 2-3 s | |
+| `balance.py` | 14.8 dB mean \|diff\| | the recordings' noise in empty bands |
+| `fluctuation.py` | 3.3 dB against 4.3; L/R correlation 0.68 against 0.35 | |
 | `decay_by_velocity.py` | within 1.4 dB to 2.5 s | |
 | `attack.py` | medians −0.2…+0.5 dB but 8 kHz −9.5; worst +17 dB at 250 Hz | |
-| `between.py` | 2.4 / 3.7 / 8.4 / 12.6 dB at 0–40 ms / –150 ms / –400 ms / –1 s | mostly the 8-16 kHz band (−8 to −36 dB from 40 ms), likely the recordings' hiss |
-| `freestrings.py` | 51.3 dB weak | not a target |
+| `between.py` | 2.4 / 3.7 / 8.6 / 13.1 dB at 0–40 ms / –150 ms / –400 ms / –1 s | mostly the 8-16 kHz band (−8 to −36 dB from 40 ms), likely the recordings' hiss |
+| `freestrings.py` | 52.3 dB weak | not a target |
 | `dampers.py`: its 99 release takes (v2-v4), held 1.5 s and let go | partials 1-6 against key-up at 0.05 / 0.1 / 0.2 / 0.3 s within ~5 dB by register and layer; key-and-damper noise within ~2 dB per band, the treble's top two +6 / +8 | the bass rings on for a few seconds after key-up, as recorded |
 | loudness against the Salamander, rendered (median of 30 keys) | +0.5 / +0.1 / +1.1 / +1.2 dB-equivalent at velocity 127 / 100 / 70 / 40 | the restored layer offsets |
 | `stress.py` with `tone.piano=4` (balanced, overlap) | 0 of 300 passages ringing 8 s after release (`--tail 8`; at 3 s about a fifth still ring) | |

@@ -332,6 +332,12 @@ the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; au
 
 - **Keys.** The engine's 30 are recorded keys spread evenly from B♭0 to A♭7 (`SteinwayVCSL.KEYS`);
   A0 and the keys above A♭7 take the end ones' (`spanFor` holds the ends), so nothing is transposed.
+  F♯4 rather than G♯4: from G♯4 up this piano's unisons beat hard enough that partials 2-8 dip after
+  the strike and swell back 4-7 dB at 0.1-0.3 s (median over them; F♯4 and below under 1 dB), heard
+  as a "wow". With G♯4 measured, F♯4 and G4 played its modes (`spanFor`: the nearer key's) and
+  swelled as much (the owner heard F♯4-A4); with F♯4 measured they follow its own recording (its
+  distance 19-25 %, was 35-41 %), and only G♯4-B4 swell, as the recordings do (G♯4 now plays A♯4's
+  modes: 34-37 % from its own recording, a key between the measured ones).
 - **Layers.** v2-v4 sit at engine layers 3, 9 and 14, as the Iowa piano's pp/mf/ff.
 - **Its notes were normalised.** The source evened out every note file's level ("use a velocity curve
   to re-generate dynamic range"), so its layers' loudness is lost. Its release takes (`Rel/`)
@@ -343,7 +349,7 @@ the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; au
   layers back down by those offsets (`LAYER_DB`, the same for every key: per key they scatter too
   widely), and `RELEASE_DB` puts the releases on the notes' scale. Rendered against the Yamaha, it
   then follows its loudness within ~1 dB-equivalent from velocity 40 to 127.
-- **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 3.63 dB.
+- **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 4.09 dB.
 - **Its own key release** (`tools/analyze_releases.py`, from its 99 release takes, v2-v4): landing
   within 0-45 ms (later after a loud strike); fall 82-134 dB/s in the bass, 88-283 above; 12-28 dB deep;
   residual ring 14-35 dB/s. instrument-research's own measure agrees (A0-E2: fall −49 dB/s, 20 dB deep
@@ -354,8 +360,8 @@ the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; au
 - **Borrowed:** the Salamander's pedal noises and hammer surface.
 
 How close it is (`perceptual.py --sal <steinway>`, 30 keys × 3 layers, engine layers 4, 10, 15):
-median **11.5 %** (bass 9.5, middle 9.2, C6 up 23.3; v2 13.8, v3 11.4, v4 10.7). The weakest: the top
-keys at v2 (A♭7 70 %, D7 44 %, C7 38 %). The docs/TESTING.md table has the rest.
+median **11.5 %** (bass 9.6, middle 9.2, C6 up 23.1; v2 13.6, v3 11.0, v4 10.9). The weakest: the top
+keys at v2 (A♭7 71 %, D7 43 %, F♯7 37 %). The docs/TESTING.md table has the rest.
 
 ### The top keys' pitch and stiffness
 
