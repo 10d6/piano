@@ -670,7 +670,7 @@ struct Piano : Synth {
     // Which measured piano plays (src/Instruments.h; docs/MODEL.md, Other pianos). Append only: a
     // patch stores the index.
     piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)", "Kawai grand (VCSL)",
-                                                         "Knight upright (VCSL)"}).group("Tone");
+                                                         "Knight upright (VCSL)", "Steinway B 1890s (VCSL)"}).group("Tone");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
     b.kitDefault("arp.envMode", 0);

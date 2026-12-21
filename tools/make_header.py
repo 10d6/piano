@@ -367,7 +367,7 @@ def spread_piano(d, virtual):
 
 
 NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)",
-         "knight": "Knight upright (VCSL)"}   # display names of pianos whose JSON has no "name"
+         "knight": "Knight upright (VCSL)", "steinway": "Steinway B 1890s (VCSL)"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
 
 

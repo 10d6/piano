@@ -14,6 +14,7 @@ checked against the real piano.
   - [The Steinway B (Iowa)](#the-steinway-b-iowa)
   - [The Kawai grand (VCSL)](#the-kawai-grand-vcsl)
   - [The Knight upright (VCSL)](#the-knight-upright-vcsl)
+  - [The Steinway B 1890s (VCSL)](#the-steinway-b-1890s-vcsl)
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
@@ -158,7 +159,7 @@ Things to know about these recordings:
 
 ## Other pianos
 
-The engine plays any of four measured pianos (**Piano**, `tone.piano`, in Tone): each is a
+The engine plays any of five measured pianos (**Piano**, `tone.piano`, in Tone): each is a
 real instrument measured from its own recordings by the same pipeline, and every control, the
 creative additions included, works the same on each. The Salamander's Yamaha C5 is the default
 and stays bit-identical to the single-piano engine. The rest of this document describes the
@@ -319,8 +320,42 @@ notes are one release take per key and pedal-down and pedal-up takes.
   engine's free strings do (`freestrings.py`: 64 dB weak, against 38 on the Kawai).
 
 How close it is (`perceptual.py --sal <knight>`, 30 keys × 2 layers, engine layers 4 and 15): median
-**9.7 %** (bass 8.8, middle 8.0, C6 up 17.4; v1 11.6, v2 8.0), the closest of the three other pianos.
+**9.7 %** (bass 8.8, middle 8.0, C6 up 17.4; v1 11.6, v2 8.0), the closest of the other pianos.
 The weakest: the top keys at v1 (G7, A7, C8: 34-40 %). The docs/TESTING.md table has the rest.
+
+### The Steinway B 1890s (VCSL)
+
+VCSL's Steinway B grand ("Grand Piano, Steinway B", from the 1890s; CC0): 42 keys, every other
+semitone from B♭0 to A♭7, at three layers, v2-v4 (no v1), 44.1 kHz stereo, close-miked, 60 Hz hum;
+the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; audit
+`piano_vcsl_steinway_b_notes.csv`).
+
+- **Keys.** The engine's 30 are recorded keys spread evenly from B♭0 to A♭7 (`SteinwayVCSL.KEYS`);
+  A0 and the keys above A♭7 take the end ones' (`spanFor` holds the ends), so nothing is transposed.
+- **Layers.** v2-v4 sit at engine layers 3, 9 and 14, as the Iowa piano's pp/mf/ff.
+- **Its notes were normalised.** The source evened out every note file's level ("use a velocity curve
+  to re-generate dynamic range"), so its layers' loudness is lost. Its release takes (`Rel/`)
+  weren't: each starts at key-up with the string still ringing at its real level. Matching each to
+  the note at the same key and layer (partials 1-8, at the hold of 0.5-3 s that best fits their
+  shape) puts v3 a median 8.4 dB and v2 18.8 dB under v4 (28 keys; interquartile ranges 6 and 10 dB
+  wide), and the note files 15.2 dB over the releases. The Iowa piano, also a Steinway B and recorded
+  at its natural levels, has its mf and pp 11 and 22 dB under its ff. `SteinwayVCSL.load` takes the
+  layers back down by those offsets (`LAYER_DB`, the same for every key: per key they scatter too
+  widely), and `RELEASE_DB` puts the releases on the notes' scale. Rendered against the Yamaha, it
+  then follows its loudness within ~1 dB-equivalent from velocity 40 to 127.
+- **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 3.63 dB.
+- **Its own key release** (`tools/analyze_releases.py`, from its 99 release takes, v2-v4): landing
+  within 0-45 ms (later after a loud strike); fall 82-134 dB/s in the bass, 88-283 above; 12-28 dB deep;
+  residual ring 14-35 dB/s. instrument-research's own measure agrees (A0-E2: fall −49 dB/s, 20 dB deep
+  at 300 ms, residual −23 dB/s). So the bass rings on after key-up for a few seconds: random fast
+  passages fall silent within 8 s (`stress.py --tail 8`). Against the takes (`dampers.py`): within ~5
+  dB to 0.3 s by register and layer, the key noise within ~2 dB per band but the treble's top two
+  (+6 to +8).
+- **Borrowed:** the Salamander's pedal noises and hammer surface.
+
+How close it is (`perceptual.py --sal <steinway>`, 30 keys × 3 layers, engine layers 4, 10, 15):
+median **11.5 %** (bass 9.5, middle 9.2, C6 up 23.3; v2 13.8, v3 11.4, v4 10.7). The weakest: the top
+keys at v2 (A♭7 70 %, D7 44 %, C7 38 %). The docs/TESTING.md table has the rest.
 
 ### The top keys' pitch and stiffness
 
@@ -2093,7 +2128,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
-| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL) (Other pianos, above) |
+| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL), Steinway B 1890s (VCSL) (Other pianos, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

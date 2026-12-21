@@ -19,7 +19,8 @@ names have slips) and pitch. Per file:
             key's, as do keys without a file. Levels are normalised to a velocity-1.0 strike with the
             engine's release tracking (kReleaseVelTrack · 40 log10 v, v the layer's middle velocity)
             and moved by the piano's levelDb and back by kReleaseDb (−37), so the engine, which adds
-            those, plays the recording's own level against its notes.
+            those, plays the recording's own level against its notes (where the source normalised
+            its notes but not its releases, the VCSL Steinway's, by RELEASE_DB too).
   dampers   the engine's damper fitted to partials 1-6 power-summed (heterodyned as
             analyze_dampers.py), from key-up (their peak in the first 150 ms) to 6 dB over the floor:
             the level held until the landing (`delay_ms`), a fall (`fall`, dB/s) to `depth` dB under
@@ -187,7 +188,7 @@ def main():
     level_db = model.get("level_db", 0.0)
     audit = piano_source.research_dir() / "data" / "struck_string_measurements" / S.AUDIT.replace("_notes", "_release_notes")
     rows = list(csv.DictReader(open(audit)))
-    folder = root / "Releases"
+    folder = root / S.RELEASES
 
     per_key = {}
     for r in rows:
@@ -203,7 +204,7 @@ def main():
         dp = dampers(x, freqs, float(r["f0"]))
         # to a velocity-1.0 strike, at the engine's level for this piano, less what the engine adds
         rec = dict(layer=layer, file=r["file"], var=var, env=env, n=min(len(x), int(0.4 * SR)),
-                   shift=-VEL_TRACK * 40 * np.log10(vel) + level_db - RELEASE_DB)
+                   shift=-VEL_TRACK * 40 * np.log10(vel) + level_db - RELEASE_DB + S.RELEASE_DB)
         if dp:
             rec.update(dp)
         per_key.setdefault(midi, []).append(rec)

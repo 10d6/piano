@@ -76,7 +76,7 @@ def target(sal, key, depth):
 
 def main():
     a = M.args(__doc__.splitlines()[0], lambda p: p.add_argument("--old"))
-    if (a.sal / "Releases").is_dir():
+    if (a.sal / getattr(M.SRC, "RELEASES", "Releases")).is_dir():
         return releases(a)
     if M.SRC.name != "salamander":
         print("the Salamander's harm* recordings, or a piano's own Releases/ (other pianos borrow the Salamander's)")
@@ -116,7 +116,7 @@ def releases(a):
     src = M.SRC
     model = M.model()
     audit = piano_source.research_dir() / "data" / "struck_string_measurements" / src.AUDIT.replace("_notes", "_release_notes")
-    rows = [r for r in csv.DictReader(open(audit)) if src.release_take(r["dyn"]) and (a.sal / "Releases" / r["file"]).exists()]
+    rows = [r for r in csv.DictReader(open(audit)) if src.release_take(r["dyn"]) and (a.sal / src.RELEASES / r["file"]).exists()]
     tools = [("model", a.render)] + ([("old", a.old)] if a.old else [])
 
     def curve(x, freqs, f0):
@@ -139,7 +139,7 @@ def releases(a):
         midi = int(r["midi"])
         f0 = float(r["f0"])
         near = min(model.values(), key=lambda k: abs(k["key"] - midi))
-        x = AR.load(a.sal / "Releases" / r["file"])
+        x = AR.load(a.sal / src.RELEASES / r["file"]) * 10 ** (src.RELEASE_DB / 20)
         freqs = AR.partials(x, f0, near["B"])
         rc, rn = curve(x, freqs, f0), noise(x, freqs)
         vel = int(round(src.release_take(r["dyn"])[1]))

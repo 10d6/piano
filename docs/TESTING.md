@@ -230,8 +230,8 @@ digital silence and the Iowa piano's top notes ring through their last seconds).
 (Iowa), `--sal ../instrument-research/audio/iowa_mis/piano`; a piano with fewer layers answers for
 each engine layer with its nearest measured one (MODEL.md, How a piano with fewer layers is
 stored). `mechanics.py` and `dampers.py` measure the Salamander's release, pedal and `harm*`
-recordings (the Iowa piano borrows them); `dampers.py` measures the Kawai and the Knight against
-their own release recordings. Today:
+recordings (the Iowa piano borrows them); `dampers.py` measures the Kawai, the Knight and the VCSL
+Steinway against their own release recordings. Today:
 
 | Measure | Steinway B (Iowa) | Note |
 |---|---|---|
@@ -296,6 +296,28 @@ and 15 are its v1 and v2):
 | loudness against the Salamander, rendered (median of 30 keys) | −0.8 / +0.1 / +3.3 / +7.4 dB-equivalent at velocity 127 / 100 / 70 / 40 | its two layers are 6-8 dB apart: the narrowest dynamics |
 | `stress.py` with `tone.piano=3` (balanced, overlap) | 0 of 300 passages ringing 12 s after release (`--tail 12`); at the usual 3 s most still ring | the weak dampers, as recorded |
 | `bench-web.cjs` with `tone.piano=3`, pedalled glissando | 4.4× realtime (the Salamander's 4.5× on the same machine) | |
+
+The Steinway B 1890s (VCSL), `--sal "<VCSL>/Chordophones/Zithers/Grand Piano, Steinway B"` (engine
+layers 4, 10, 15 are its v2-v4, their levels restored: MODEL.md, The Steinway B 1890s):
+
+| Measure | Steinway B 1890s (VCSL) | Note |
+|---|---|---|
+| `perceptual.py`: 30 keys × v2-v4 | median 11.5 %, mean 14.5 %, attack 10.9, early 8.3, sustain 14.3; bass 9.5, middle 9.2, C6 up 23.3 %; v2 13.8, v3 11.4, v4 10.7 | layers 79 % apart (yardstick) |
+| worst notes | A♭7 at v2 70 %, D7 44 %, C7 38 %, A♭6 35 % | the top keys' few partials at the soft layer |
+| `compare.py` | 0.4–16.0 dB (C4 at v2 16.0; the rest lower) | |
+| `levels.py` | −0.3 / −0.1 / −0.2 / −0.2 / −1.7 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
+| `groups.py` | within ~2.3 dB | |
+| `ring.py` | −5…+3 dB at 0.3-0.6 s; +2 to −18 dB at 1-1.5 s, 9-37 dB weak at 2-3 s | |
+| `balance.py` | 14.6 dB mean \|diff\| | the recordings' noise in empty bands |
+| `fluctuation.py` | 3.6 dB against 4.5; L/R correlation 0.65 against 0.27 | |
+| `decay_by_velocity.py` | within 1.4 dB to 2.5 s | |
+| `attack.py` | medians −0.2…+0.5 dB but 8 kHz −9.5; worst +17 dB at 250 Hz | |
+| `between.py` | 2.4 / 3.7 / 8.4 / 12.6 dB at 0–40 ms / –150 ms / –400 ms / –1 s | mostly the 8-16 kHz band (−8 to −36 dB from 40 ms), likely the recordings' hiss |
+| `freestrings.py` | 51.3 dB weak | not a target |
+| `dampers.py`: its 99 release takes (v2-v4), held 1.5 s and let go | partials 1-6 against key-up at 0.05 / 0.1 / 0.2 / 0.3 s within ~5 dB by register and layer; key-and-damper noise within ~2 dB per band, the treble's top two +6 / +8 | the bass rings on for a few seconds after key-up, as recorded |
+| loudness against the Salamander, rendered (median of 30 keys) | +0.5 / +0.1 / +1.1 / +1.2 dB-equivalent at velocity 127 / 100 / 70 / 40 | the restored layer offsets |
+| `stress.py` with `tone.piano=4` (balanced, overlap) | 0 of 300 passages ringing 8 s after release (`--tail 8`; at 3 s about a fifth still ring) | |
+| `bench-web.cjs` with `tone.piano=4`, pedalled glissando | 4.3× realtime (the Salamander's 4.4× on the same machine) | |
 
 Also:
 
