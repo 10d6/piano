@@ -46,7 +46,8 @@ def use(sal):
     if SRC.name == "salamander":
         PIANO_PARAMS, LEVEL_DB = {}, 0.0
     else:
-        PIANO_PARAMS = {"tone.piano": piano_source.PIANOS.index(SRC.name)}
+        piano, position = piano_source.POSITIONS.get(SRC.name, (SRC.name, 0))
+        PIANO_PARAMS = {"tone.piano": piano_source.PIANOS.index(piano), **({"mic.position": position} if position else {})}
         LEVEL_DB = json.load(open(TOOLS / f"{SRC.name}.json")).get("level_db", 0.0)
 
 

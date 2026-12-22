@@ -109,6 +109,7 @@ constexpr Instrument instrument{
   kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,
   strikeLevels, &strikeData[0][0][0],
   damperFall, damperDelayLoud, damperFallLoud, {kDamperLayers[0], kDamperLayers[1]},
+  partialEarly,
 };
 
 }  // namespace knight

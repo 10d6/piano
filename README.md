@@ -1,7 +1,7 @@
 # Piano
 
 A modelled piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~18 MB HTML file) and as a VST3 / AU plugin. It plays six measured
+runs in the browser (one ~24 MB HTML file) and as a VST3 / AU plugin. It plays six measured
 pianos, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
 the University of Iowa's Steinway B, VCSL's Kawai grand, VCSL's Knight upright, VCSL's 1890s
 Steinway B and Princeton's bitKlavier Grand, a Steinway D (**Other pianos**, below).
@@ -189,17 +189,17 @@ each; notes already ringing keep their piano when you switch.
   four velocities on 38 keys at their natural levels. The engine takes 30 of them (in the middle the
   recorded whole tones nearest a minor third apart). It has the widest dynamics of the six (about
   34 dB from its softest layer to its loudest): as loud as the Yamaha by ear from velocity 100 up,
-  7 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
+  6 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
   strings drifted a little between them, so most of its middle partials keep the per-layer decay
   description rather than shared modes, and its treble's soft takes are cut short (1-4 s). It lands a
-  median 18.1 % from its recordings (bass 13.1, middle 14.4, C6 up 32). Its key-up is its own,
+  median 18.0 % from its recordings (bass 13.1, middle 14.4, C6 up 32). Its key-up is its own,
   from VCSL's release recordings: the key and damper's noise, and dampers that land and fall as the
   Kawai's do (in the bass, later and slower after a loud strike); the pedal's noises are the
   Salamander's (not recorded). Try *Kawai Grand*.
 - **Knight upright (VCSL)**: the Versilian Community Sample Library's Knight upright (CC0), recorded
   at two velocities on 45 keys a whole tone apart. Its two layers are close (6-8 dB apart), so its
   dynamics are the narrowest of the six: as loud as the Yamaha at velocity 100-127, 7 dB louder at
-  40 (Dynamics widens that). It lands a median 9.7 % from its recordings (bass 8.8, middle 8.0, C6 up
+  40 (Dynamics widens that). It lands a median 9.8 % from its recordings (bass 8.9, middle 8.0, C6 up
   17). Its key-up is its own, from VCSL's release recordings, and
   its dampers are an old upright's: weak in the bass, so a released bass note rings on for several
   seconds, as in the recordings. Its pedal's noises are still the Salamander's. Try *Knight Upright*.
@@ -207,17 +207,21 @@ each; notes already ringing keep their piano when you switch.
   (CC0), recorded at three velocities on 42 keys a whole tone apart. The library evened out every
   note's level, so its velocity layers' loudness was lost; its release recordings weren't, and they
   put the layers back (the soft one 19 dB, the middle one 8 dB under the loud one). Rendered, it
-  follows the Yamaha's loudness within about a dB at every velocity. It lands a median 11.5 % from
+  follows the Yamaha's loudness within about 2 dB at every velocity. It lands a median 11.4 % from
   its recordings (bass 9.6, middle 9.2, C6 up 23). Its key-up is its own, from those release
   recordings (the bass rings on for a few seconds); its pedal's noises are the Salamander's. Try
   *Steinway B 1890s*.
 - **Steinway D (bitKlavier)**: the bitKlavier Grand (Princeton University, 2021; CC BY 4.0), a new
   Steinway D concert grand with its lid open, recorded at 16 velocities on the same 30 keys as the
-  Yamaha. It was recorded through nine pairs of microphones at once; this is the pair at the piano's
-  lip, so it is heard from just outside the case, where the others are heard from over the strings.
+  Yamaha. It was recorded through nine pairs of microphones at once, and four of them are here (**Mic
+  Position**): at the piano's lip (the default), over the harp, on the stage facing the lid, and out in the
+  house. They are real recordings of the same strikes. **Second Mic** and **Mic Blend** mix two, such as a close
+  pair with some of the hall. The microphones change from the next note. The other pianos were recorded from
+  one place each, so these controls are greyed out there.
   It lands a median 8.5 % from its recordings (bass 8.6, middle 5.5, C6 up 23), the closest of the other
   pianos, and follows the Yamaha's loudness within about a dB from velocity 70 up. Its key and pedal
-  noises and its dampers are the Salamander's. Try *Steinway D*.
+  noises and its dampers are the Salamander's. Try *Steinway D*, *Steinway D Harp*, *Steinway D Stage Lid*,
+  *Steinway D House* and *Steinway D Close and Far*.
 
 docs/MODEL.md (Other pianos) has the details and how to add another.
 
@@ -345,11 +349,11 @@ for VSCO 2 Pro), likewise [CC0 1.0](https://creativecommons.org/publicdomain/zer
 same way. So is the 1890s Steinway B (`src/SteinwayData.h`, `src/SteinwayStrike.h`,
 `tools/steinway*.json`), from `Chordophones/Zithers/Grand Piano, Steinway B`.
 
-The Steinway D (`src/SteinwaydData.h`, `src/SteinwaydStrike.h`, `tools/steinwayd*`) is derived from
+The Steinway D (`src/Steinwayd*.h`, `tools/steinwayd*`) is derived from
 **The bitKlavier Grand** by Daniel Trueman, Andrés Villalta, Matthew Wang, Jeffrey Gordon, Katie Chou
 and Christien Ayers (Princeton University, 2021-22; https://bitklavier.com/the-bitklavier-grand/),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was changed from audio
-recordings (the Lip Cardioid pair) into measured model parameters, except for each measured key's strike
+recordings (the Lip Cardioid, Harp Omni, Stage Lid ORTF and House ORTF pairs) into measured model parameters, except for each measured key's strike
 from A2 up (0.3 s per microphone of its layer-13 recording with the partials notched out).
 
 The preset *Measured Preparation* (`presets/measured-preparation.json`, built by
@@ -439,6 +443,18 @@ Iowa piano (it borrows the Salamander's noises and dampers), and after `choose_m
 ```
 python3 -I tools/calibrate_plain.py <dir>/LipCardioid build/piano_render tools/steinwayd.json   # the top keys without modes; then make_header.py, build
 ```
+
+Its other microphone positions (packages `HarpOmni`, `StageLidORTF`, `HouseORTF`; names `steinwaydharp`,
+`steinwaydstage`, `steinwaydhouse`), after the lip's own data and header are final (rerun them when those change):
+
+```
+python3 -I tools/analyze_position.py <dir>/LipCardioid <dir>/HarpOmni tools/steinwayd.json tools/steinwaydharp.json
+```
+
+then `analyze_noise.py`, `analyze_body.py`, `level_piano.py`, `make_header.py` (to `src/SteinwaydharpData.h`) and build,
+`calibrate_noise.py` and `calibrate_attack.py` three times each with a header and build between, and `analyze_strike.py`,
+header, build: as for a piano, with the position's own directory and files. The steps left out (onset, modes,
+hammer, point, `choose_modes.py`, `calibrate_plain.py`) are the lip's.
 
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)

@@ -117,13 +117,13 @@ class Problem:
         B = window_gain(s, self.L) * np.exp(s * t) - np.exp(self.dd / self.tau_) * window_gain(q, self.L) * np.exp(q * t)
         return B * self.W[:, :, None]
 
-    def solve(self, s):
+    def solve(self, s, ridge=1e-12):
         """Amplitudes for modes s (per signal) and the weighted residual (flattened)."""
         Bw = self.bases(s)
         G = np.einsum("snm,snk->smk", Bw.conj(), Bw)
         h = np.einsum("snm,sn->sm", Bw.conj(), self.WZ)
         M = G.shape[1]
-        G = G + 1e-12 * np.trace(G, axis1=1, axis2=2)[:, None, None] / M * np.eye(M)
+        G = G + ridge * np.trace(G, axis1=1, axis2=2)[:, None, None] / M * np.eye(M)
         c = np.linalg.solve(G, h[:, :, None])[:, :, 0]
         r = np.einsum("snm,sm->sn", Bw, c) - self.WZ
         return list(c), r.ravel()
@@ -139,11 +139,12 @@ class Problem:
         return -np.exp(th[:, 0]) + 2j * np.pi * th[:, 1]
 
 
-def fit_partial(layers, f, T, tau, d, f0, hint=None, legacy=None):
+def fit_partial(layers, f, T, tau, d, f0, hint=None, legacy=None, fixed=None, ridge=1e-12):
     """Fit one partial: returns modes [(alpha, df)], amplitudes [layer][mic][mode] (complex) and the
     relative error, or None. hint: analyze.py's (s1, s2, beat) for the partial, as more starting
     points (the subspace estimate misses slow modes now and then); legacy(meta, problem): that
-    decay shape's envelopes at the fit's points, to compare with."""
+    decay shape's envelopes at the fit's points, to compare with. fixed: the modes are known (another
+    microphone's fit of the same strikes: analyze_position.py); only their amplitudes are solved."""
     Tf = float(np.clip(5.0 / f0, 0.004, 0.2))
     L = max(2, int(Tf * SR / 2))
     band = 0.45 / Tf                     # offsets the window still passes
@@ -201,6 +202,13 @@ def fit_partial(layers, f, T, tau, d, f0, hint=None, legacy=None):
     if not meta:
         return None
     prob_all = Problem(ts, zs, ws, L, taus, ds)
+    if fixed is not None:
+        cs, r = prob_all.solve(fixed, ridge)
+        amps = [[None, None] for _ in layers]
+        for i, v in enumerate(meta):
+            amps[v] = [cs[2 * i], cs[2 * i + 1]]
+        ref = sum(float(np.sum(np.abs(z * w) ** 2)) for z, w in zip(zs, ws))
+        return {"amps": amps, "layers": meta, "err": float(np.sum(np.abs(r) ** 2)) / max(ref, 1e-30)}
     fit_layers = FIT_LAYERS if A.LAYERS == 16 else range(1, A.LAYERS + 1)   # a piano with few layers: all
     sub = [i for i, v in enumerate(meta) if v + 1 in fit_layers] or list(range(len(meta)))
     pick = [2 * i + c for i in sub for c in (0, 1)]
