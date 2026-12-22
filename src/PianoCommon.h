@@ -38,6 +38,8 @@ constexpr float kNoiseLpRatio = 1.7f;   // then a 4th-order low-pass at this × 
 constexpr float kNoiseBandLow[kNoiseBands] = {31.25f, 62.50f, 125.00f, 250.00f, 500.00f, 1000.00f, 2000.00f, 4000.00f, 8000.00f, 16000.00f};
 
 // One measured piano: every table the engine reads, as its generated header holds them.
+constexpr int kStrikeBlock = 32;
+
 struct Instrument {
   const char* name;
   float levelDb;                                          // added to every level: the piano's recordings against the Salamander's
@@ -103,11 +105,19 @@ struct Instrument {
   // plays the nearer one's modes whole, moved to the level between (docs/MODEL.md, Modes). Null: each
   // mode's own level is blended
   const short (*partialEarly)[kLayers][2] = nullptr;
+  // the recorded strikes at 8 bits (strikeData then null): each sample a share, in 127ths, of its block's
+  // peak (kStrikeBlock samples, 0.7 ms). For the further microphone positions, to keep the page's size down
+  const signed char* strikePacked = nullptr;              // [nStrikes][2][strikeLen]
+  const short* strikePeak = nullptr;                      // [nStrikes][2][strikeLen / kStrikeBlock]
 
   const signed char* releaseEnvOf(int i) const { return releaseEnv + i * releaseFrames; }
   const signed char* pedalDownEnvOf(int i) const { return pedalDownEnv + i * pedalDownFrames; }
   const signed char* pedalUpEnvOf(int i) const { return pedalUpEnv + i * pedalUpFrames; }
   const short* strikeDataOf(int i, int mic) const { return strikeData + (2 * i + mic) * strikeLen; }
+  float strikePackedAt(int i, int mic, int j) const {
+    const int at = (2 * i + mic) * strikeLen + j;         // (strikeLen is a whole number of blocks)
+    return static_cast<float>(strikePacked[at]) * static_cast<float>(strikePeak[at / kStrikeBlock]) * (1.f / 127.f);
+  }
 };
 
 }  // namespace piano_data

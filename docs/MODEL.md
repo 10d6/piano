@@ -16,6 +16,7 @@ checked against the real piano.
   - [The Knight upright (VCSL)](#the-knight-upright-vcsl)
   - [The Steinway B 1890s (VCSL)](#the-steinway-b-1890s-vcsl)
   - [The Steinway D (bitKlavier)](#the-steinway-d-bitklavier)
+  - [Microphone positions](#microphone-positions)
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
@@ -370,9 +371,9 @@ keys at v2 (A♭7 71 %, D7 43 %, F♯7 37 %). The docs/TESTING.md table has the 
 The bitKlavier Grand (Princeton University, 2021; D. Trueman, A. Villalta, M. Wang, J. Gordon, K. Chou
 and C. Ayers; CC BY 4.0): a new Steinway D, lid open, in a hall, at the Salamander's own 30 keys and 16
 layers, 44.1 kHz / 16-bit, recorded through nine microphone pairs at once. This is the pair at the piano's
-lip (`LipCardioid`: two cardioids facing the open lid), the owner's choice of default; other positions of
-the same strikes are the next step (10d6/instrument-research, `docs/piano/piano_mic_positions.md`: the audit
-of the recordings and the plan). `piano_source.SteinwayD`; `tools/fetch_bitklavier.sh` there fetches them.
+lip (`LipCardioid`: two cardioids facing the open lid), the owner's choice of default; three other positions of
+the same strikes are under Microphone positions, below (10d6/instrument-research,
+`docs/piano/piano_mic_positions.md`: the audit of the recordings and the plan). `piano_source.SteinwayD`; `tools/fetch_bitklavier.sh` there fetches them.
 
 - **The recordings.** Every file was balanced by hand (a gain of a dB or two), trimmed to its attack with a
   5 ms fade in, and denoised. The layers step up evenly on every key (24-29 dB from v1 to v16).
@@ -402,6 +403,50 @@ of the recordings and the plan). `piano_source.SteinwayD`; `tools/fetch_bitklavi
   start their beat or cluster together, which can add up above the level measured.
 - **Level** +2.65 dB (`level_piano.py`). Tuning: the bass 5-26 cents flat, the top three keys 34-62 sharp. Its strings
   from D♯1 to D♯2 are 9-33 % less stiff than the C5's (B 6.5-7.4 × 10⁻⁵).
+
+### Microphone positions
+
+The Steinway D can be heard from four places (**Mic Position**, `mic.position`): the lip (the default, as
+above), the **Harp** (`HarpOmni`, two omnis over the strings), the **Stage Lid** (`StageLidORTF`, an ORTF pair on
+the stage facing the lid) and the **House** (`HouseORTF`, an ORTF pair in the hall). They are four recordings of
+the same strikes, not a simulation. **Second Mic** and **Mic Blend** mix two of them. The other pianos were
+recorded with one pair each, so the three controls do nothing there and are greyed out.
+
+- **What a position is.** An `Instrument` of its own (`steinwaydharp`, `-stage`, `-house`; `kMikedPositions` in
+  `src/Instruments.h`) that shares the lip's keys, partials, modes (frequency and decay), swell and hammer tables
+  (`using` declarations; `make_header.py` checks them row by row) and has its own levels and phases per layer and
+  mic, strike noise, recorded strikes, body ring and level. The JSON names its piano (`"base"`).
+- **Measuring one** (`tools/analyze_position.py <lip> <pair> tools/steinwayd.json tools/<name>.json`). The strings
+  are the same, so only how each mode reaches each microphone is solved, with the poles held.
+  - *Alignment* (`tools/<name>_align.json`, applied by `piano_source.SteinwayDPosition`). Each file was trimmed to
+    its own attack and balanced by hand. A position is linear, so the ratio of two pairs' partials is one complex
+    number at every strike: per file, the shift (up to ±4 ms) and gain that make it so are taken out. The
+    attack's own time says which period to line up on. From A5 up a file's gain is its whole level's over
+    5-120 ms: 1-5 partials gave gains up to 17 dB wrong. So the velocity layers step as the lip's do, and the
+    positions start together: House isn't late by its distance, as engineers line up spaced microphones.
+  - *Near-singular layers.* Held at another pair's poles, a layer's solution can blow up: each layer takes the
+    least damping that keeps its modes no more opposed than the lip's own and no louder than was recorded. A
+    layer that still stands 6 dB off both neighbours takes the nearer one's modes at the level between them.
+  - *In step* (`in_step`). Each partial's phase against the lip's is made the same at every layer (one turn per
+    layer; the position alone sounds the same). Before it, a blend reinforced a partial at one velocity and
+    cancelled it at the next: Harp with House fell 9.9 dB at D6.
+  - Then noise, body, level, the calibrations and the strike as for any piano. Onset, hammer, strike point and
+    `modes_off` are the lip's.
+- **Levels** are set by ear like the pianos' (`level_db` 0.27, 1.66 and 1.46 dB), so changing the microphone doesn't
+  change the loudness: within 0.6 dB at the median note for any position or blend, single notes ±4 dB.
+- **Mic Blend** is an equal-power crossfade, worked out at the strike: a mode heard from two places is one mode
+  with the sum of its two complex gains, so partials cost nothing more; band noise, body ring and partials without
+  modes add as powers, and both positions' recorded strikes play. Partials reinforce and cancel, as with
+  real microphones. At 100 % the second position plays alone.
+- **From the next note.** The microphones are part of the strike, like Piano: what rings keeps its own. Restrike
+  still folds the old vibration in, since the modes are the same.
+- **The free strings** stay the lip's. They are driven by what the piano plays, so they already carry the
+  position's tone once; giving them its gains too would count it twice. A mic move doesn't restart them.
+- **Key, pedal and damper** noises are the Salamander's at every position, as close as they were recorded.
+- **How far apart they sound** (perceptual distance from the lip, five keys at velocity 90): Harp 23 %, Stage Lid
+  22 %, House 27 %; Mic Blend towards House 10 % at 25, 16 % at 50. (The Yamaha is 33 %.)
+- **Storage.** The strikes are kept at 8 bits, each 32 samples on their own scale (`strikePacked`), 67-70 dB under
+  the sound and 2.3 MB less page.
 
 ### The top keys' pitch and stiffness
 
@@ -2271,6 +2316,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
 | Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL), Steinway B 1890s (VCSL), Steinway D (bitKlavier) (Other pianos, above) |
+| Mic Position, Second Mic, Mic Blend | `mic.position`, `mic.second`, `mic.blend` | where the Steinway D is heard from, and a mix of two positions (Microphone positions, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

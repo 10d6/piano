@@ -192,6 +192,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `key-maps-extreme.json` | every map at its extreme, Key Map Depth 200 %: loud chords across the keyboard and soft single notes, silent at 3.6 s (keys above E6 kept out: they have no dampers) |
 | `prepared.json` | *Prepared Sonata* (bolts and mutes): a phrase, above −48 dB at 3.2 s, silent at 5.6 s, limiter under 1 dB |
 | `prepared-gongs.json` | *Bolted Gongs* (a bolt on every key from C2 to C6): a staccato run, limiter under 1 dB |
+| `mic-harp.json`, `mic-stage.json`, `mic-house.json`, `mic-blend.json` | the Steinway D's phrase from its other microphone positions, and Harp with House at 50 % |
 | `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json`, `steinway-d.json` | the other pianos (`tone.piano` 1-5, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
 | `mod-phrase.json` | *Tidal Arp* (Shape 1 Free over 4 bars on `arp.phraseSustain`, LFO 4 on Hardness): a latched arpeggio swelling ~10 dB and back over 8.7 s, silent after all-notes-off |
 
@@ -357,6 +358,24 @@ The Steinway D (bitKlavier), `--sal <the bitKlavier Grand's LipCardioid package>
 | `stress.py` with `tone.piano=5` (300 balanced, 200 overlap, 200 with `string.restrike=100`) | 0 passages ringing | |
 | `bench-web.cjs` with `tone.piano=5`, pedalled glissando | 3.0× realtime (the Salamander 3.5×, main's page 3.0×, on the same, noisy machine) | |
 
+The Steinway D's other microphone positions, `--sal <the bitKlavier Grand's package>` (each against its own recordings):
+
+| Measure | Harp (`HarpOmni`) | Stage Lid (`StageLidORTF`) | House (`HouseORTF`) |
+|---|---|---|---|
+| `perceptual.py` median (yardstick) | 9.3 % (10.1) | 11.0 % (10.4) | 11.5 % (9.8) |
+| … bass / middle / C6 up | 8.6 / 6.8 / 26.7 | 9.5 / 8.1 / 31.7 | 9.2 / 8.5 / 34.9 |
+| … layers 4 / 8 / 13 / 16 | 9.3 / 8.8 / 7.7 / 11.5 | 11.4 / 9.2 / 8.6 / 12.1 | 13.0 / 10.8 / 9.2 / 13.2 |
+| `sweep.py --params mic.position=N`, 88 keys over 1.5 dB | C♯6 1.8 dB | C♯6 2.2 dB | A4 2.4, A♯4 1.5 dB (at 125) |
+| `levels.py` at 0.1 / 0.5 / 1 / 2 / 4 s | −0.1 / 0.0 / 0.0 / 0.0 / −0.6 | −0.5 / −0.1 / 0.0 / −0.1 / +0.2 | −0.8 / −0.1 / +0.2 / +0.5 / −0.4 |
+| `fluctuation.py`, model (recording) | 3.6 dB (4.0) | 3.9 (4.4) | 3.0 (4.2) |
+| … L/R correlation | 0.62 (0.58) | 0.48 (0.37) | 0.75 (0.40) |
+| `between.py` at the four windows | 2.6 / 3.0 / 2.9 / 7.0 dB | 2.7 / 3.3 / 4.2 / 9.2 | 2.6 / 3.2 / 4.6 / 9.5 |
+
+Blends, `sweep.py` at `mic.blend=50`: Lip with House 1 key (C♯6, 1.8 dB); Harp with House none; Harp with Stage Lid
+4 (F6 5.7 dB, F♯6 2.6, C♯6, G6). `stress.py`: 0 of 450 passages ringing (a 50 % blend; House and a 40 % blend with
+Restrike 100 %). `bench-web.cjs`, pedalled glissando: 2.7× realtime for the lip, 2.3× House, 2.7× a 50 % blend, on the
+same machine.
+
 Also:
 
 - `partials.py --key K --layer L`: one note, partial by partial, recording |
@@ -496,7 +515,7 @@ reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp
 when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
 worst case no slower than main's on the same machine.
 
-**The page's size.** 18.0 MB with six pianos: each adds 2.5-3 MB (its tables and its recorded
+**The page's size.** 23.5 MB with six pianos and the Steinway D's three further microphone positions (1.8 MB each; 18.0 MB before them): each adds 2.5-3 MB (its tables and its recorded
 strikes; the Salamander's are 1.3 MB, 22 keys × 2 mics × 0.3 s of 16-bit samples). One piano was
 4.6 MB, 2.9 MB before the recorded strike and 2.3 MB before the modes. Loading pianos on demand is
 worth considering before adding more.
@@ -579,6 +598,10 @@ played at their pitch. See `neighbour.py`, above.)
 
 - **The Steinway D's C♯6** (between measured keys) falls about 2 dB from velocity 107 up instead of rising; and its
   key release, pedal and dampers are borrowed (MODEL.md, The Steinway D).
+- **The Steinway D's House position is narrower than its recording** (L/R correlation 0.75 against 0.40) and beats less:
+  the hall reaches the two microphones differently from moment to moment, and modes held at the lip's poles can't
+  follow that. Its top octave is the furthest from its recordings of the four (34.9 %).
+- **Harp with Stage Lid at F6** falls 5.7 dB at velocity 107 at 50 % (its measured neighbour's few partials cancel).
 - **The Salamander's F♯3** renders 3.5-5.3 dB louder than its recording over 0.02-0.5 s at layers 4-16 (every other
   key within 1.5 dB, bar A7 and C8's loudest). Found while checking the Steinway D; not looked into.
 - **The treble** (C6 up, 22.3 %; C8 42 %, D#7 32 %, C#8 28 %) is now the weakest measured region:
