@@ -192,6 +192,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `key-maps-extreme.json` | every map at its extreme, Key Map Depth 200 %: loud chords across the keyboard and soft single notes, silent at 3.6 s (keys above E6 kept out: they have no dampers) |
 | `prepared.json` | *Prepared Sonata* (bolts and mutes): a phrase, above −48 dB at 3.2 s, silent at 5.6 s, limiter under 1 dB |
 | `prepared-gongs.json` | *Bolted Gongs* (a bolt on every key from C2 to C6): a staccato run, limiter under 1 dB |
+| `mic-model-yamaha.json`, `-iowa`, `-kawai`, `-1890s`, `-blend` | the same phrase on the other grands at modelled positions, and the Yamaha's Lip with House at 50 % |
 | `mic-harp.json`, `mic-stage.json`, `mic-house.json`, `mic-blend.json` | the Steinway D's phrase from its other microphone positions, and Harp with House at 50 % |
 | `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json`, `steinway-d.json` | the other pianos (`tone.piano` 1-5, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
 | `mod-phrase.json` | *Tidal Arp* (Shape 1 Free over 4 bars on `arp.phraseSustain`, LFO 4 on Hardness): a latched arpeggio swelling ~10 dB and back over 8.7 s, silent after all-notes-off |
@@ -515,7 +516,7 @@ reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp
 when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
 worst case no slower than main's on the same machine.
 
-**The page's size.** 23.5 MB with six pianos and the Steinway D's three further microphone positions (1.8 MB each; 18.0 MB before them): each adds 2.5-3 MB (its tables and its recorded
+**The page's size.** 23.7 MB with six pianos and the Steinway D's three further microphone positions (1.8 MB each; 18.0 MB before them): each adds 2.5-3 MB (its tables and its recorded
 strikes; the Salamander's are 1.3 MB, 22 keys × 2 mics × 0.3 s of 16-bit samples). One piano was
 4.6 MB, 2.9 MB before the recorded strike and 2.3 MB before the modes. Loading pianos on demand is
 worth considering before adding more.
@@ -586,6 +587,7 @@ and by listening (a page of renders on the PR).
 | the preparations (Bolt, Wedge, Free, their gains) | + renders with no Prepared maps against the previous build, byte for byte (and a Mute alone); `tools/make_werner_preset.py` then `tools/measure/prepared.py` (and `--fits`), `keymaps.py`; `stress.py` with *Measured Preparation*'s maps |
 | the page (UI) | + `browser-test.cjs`, `panel.cjs`, and screenshots of every tab (the browser test shows only the first: click **Keys** and **Synthesis** and open a few panels with Playwright) |
 | speed (the SIMD loops, `src/Simd.h`) | + `cmp` every `--check` WAV against the previous build, and renders at `--block` 1, 7 and 37 and `--sr 44100` (the leftover-sample paths), and a `-DPIANO_SIMD_SCALAR` build; `bench-web.cjs` on a Release build only |
+| a grand's tables, or a position of the Steinway D | + `tools/model_positions.py` (and `--levels`), then `--check`; `sweep.py --params mic.position=2` (and 3, 4) |
 | one piano's data, or a new piano | + `sweep.py --piano N` (no note quieter as it is struck harder: the other measurements only render the layers' own velocities); `cmp` the other pianos' renders against a worktree build of main; `run_all.py --sal <its recordings>`; `stress.py` with `tone.piano=N` and its `--tail`; loudness against the Yamaha; `dampers.py` against its release takes (MODEL.md, Adding a piano) |
 | the key maps | + renders with neutral maps against the previous build, byte for byte; `keymaps.py`; `stress.py` with a preset's maps |
 | a multi, or what a note's level reaches | + `zone-quiet`, `echo-restrike`; `stress.py --multi multis/<m>.json` for each factory multi; `multi-page.cjs` |
@@ -598,6 +600,10 @@ played at their pitch. See `neighbour.py`, above.)
 
 - **The Steinway D's C♯6** (between measured keys) falls about 2 dB from velocity 107 up instead of rising; and its
   key release, pedal and dampers are borrowed (MODEL.md, The Steinway D).
+- **The modelled positions can't be checked against the pianos they are for**: none was recorded from there. What is
+  checked: the method returns the D's real positions; the unevenness stays a recording's; the moves are as large by ear
+  as the D's; `sweep.py` finds no key over 1.5 dB on any of the four grands at any position, or at 50 % blends of
+  As Recorded with House and Lip with Stage Lid; `stress.py` 0 of 630 passages ringing. They have no hall of their own.
 - **The Steinway D's House position is narrower than its recording** (L/R correlation 0.75 against 0.40) and beats less:
   the hall reaches the two microphones differently from moment to moment, and modes held at the lip's poles can't
   follow that. Its top octave is the furthest from its recordings of the four (34.9 %).

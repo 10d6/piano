@@ -216,8 +216,11 @@ each; notes already ringing keep their piano when you switch.
   Yamaha. It was recorded through nine pairs of microphones at once, and four of them are here (**Mic
   Position**): at the piano's lip (the default), over the harp, on the stage facing the lid, and out in the
   house. They are real recordings of the same strikes. **Second Mic** and **Mic Blend** mix two, such as a close
-  pair with some of the hall. The microphones change from the next note. The other pianos were recorded from
-  one place each, so these controls are greyed out there.
+  pair with some of the hall. The microphones change from the next note. The other grands were
+  recorded from one place each, close over the strings; for them Lip, Stage Lid and House are **modelled**: the
+  piano's own recording, moved as the Steinway D's sound changes between the same places. They show what such a
+  position does to a grand, not how that very piano sounded there. Try *Yamaha Stage Lid*, *Yamaha Close and Far*,
+  *Steinway B House* and *Kawai Lip*. The upright has only its own microphones.
   It lands a median 8.5 % from its recordings (bass 8.6, middle 5.5, C6 up 23), the closest of the other
   pianos, and follows the Yamaha's loudness within about a dB from velocity 70 up. Its key and pedal
   noises and its dampers are the Salamander's. Try *Steinway D*, *Steinway D Harp*, *Steinway D Stage Lid*,
@@ -455,6 +458,14 @@ then `analyze_noise.py`, `analyze_body.py`, `level_piano.py`, `make_header.py` (
 `calibrate_noise.py` and `calibrate_attack.py` three times each with a header and build between, and `analyze_strike.py`,
 header, build: as for a piano, with the position's own directory and files. The steps left out (onset, modes,
 hammer, point, `choose_modes.py`, `calibrate_plain.py`) are the lip's.
+
+The other grands' modelled positions are computed from the finished headers, so run this last, after a change to any
+grand's or any position's tables (the build stops if the counts no longer match):
+
+```
+python3 -I tools/model_positions.py                                # src/ModelledMics.h; then build
+python3 -I tools/model_positions.py --levels build/piano_render    # as loud as recorded; then the first line and build again
+```
 
 (needs `pip install numpy scipy soundfile matplotlib`; the browser tools need
 Playwright with Chromium)

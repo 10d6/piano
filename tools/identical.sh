@@ -23,7 +23,7 @@ bdir=$1; brender=$(realpath "$2"); hdir=$3; hrender=$(realpath "$4"); out=$5
 rm -rf "$out"; mkdir -p "$out/base" "$out/head"
 
 # scenarios rendered again: each piano, the heaviest load, ordinary playing, the reverb's tail
-EXTRA="chord demo glissando-pedal pedal iowa kawai knight steinway-vcsl steinway-d mic-blend restrike-keep prepared-measured"
+EXTRA="chord demo glissando-pedal pedal iowa kawai knight steinway-vcsl steinway-d mic-blend mic-model-blend restrike-keep prepared-measured"
 VARIANTS="--block=1 --block=7 --block=37 --sr=44100"
 
 render_side() {   # <checkout dir> <render binary> <out>

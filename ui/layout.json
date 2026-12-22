@@ -87,7 +87,7 @@
                   "param": "mic.blend"
                 }
               ],
-              "info": "Where the piano is heard from. These are real microphones, not a simulation: the Steinway D was recorded with several pairs at once, so each position is the same strikes heard from another place. The other pianos were recorded with one pair each, so these controls are greyed out on them."
+              "info": "Where the piano is heard from. On the Steinway D the positions are real: it was recorded with several pairs of microphones at once, so each is the same strikes heard from another place. The other grands were recorded from one place, close over the strings, so for them the positions are modelled: the piano's own recording, moved the way the Steinway D's sound changes between the same places. They show what such a position does to a grand, not how that very piano sounded there. The Knight upright has only its own microphones."
             },
             {
               "title": "Strings",
@@ -445,7 +445,7 @@
     "hammer.uneven": "Every key its own hammer. 0% is an evenly voiced piano. Higher makes some keys' felt softer and duller, others' harder and brighter, and their hammers a little lighter or heavier: always the same on the same key, unlike a random route, which changes with every strike. Play neighbouring keys one after another to hear it.",
     "keys.depth": "How far every key map takes its keys from the global settings: 0 % plays the piano as set, 100 % as drawn, 200 % twice as far. Lower to hear the piano before it aged; modulate it to age and restore it as you play.",
     "tone.pedal": "The sustain pedal's own sound, on top of Key & Pedal: its thump going down and up, and the strings ringing as the dampers lift. Lower for a quieter pedal; at the bottom it's off. In a multi, every voice is a whole piano with its own pedal, so the factory multis turn it off on all but one voice, and the pedal isn't heard twice.",
-    "mic.position": "Which pair of microphones the Steinway D is heard through. Lip: at the piano's edge, close and balanced. Harp: over the strings inside, the closest and widest, with the most hammer and the least room. Stage Lid: a few steps back on the stage, facing the open lid. House: out in the hall, where the audience sits, with the hall's own sound in it (turn Reverb down). All are set equally loud, so what changes is the tone, the width and the room. It takes effect from the next note; notes already ringing keep their microphones.",
+    "mic.position": "Where the piano is heard from. As Recorded: the microphones the piano was measured with (the Steinway D's are at its lip, the other grands' close over the strings). Harp: over the strings inside, the closest and widest, with the most hammer; for the other grands this is where they were recorded, so it sounds the same as As Recorded. Lip: at the piano's edge, facing the open lid. Stage Lid: a few steps back on the stage. House: out in the hall, where the audience sits: the least bass, and on the Steinway D the hall's own sound (turn Reverb down there; on the others, use Reverb for the hall). Real recordings on the Steinway D, modelled on the other grands. All are about equally loud, so what changes is the tone, the width and the distance. It takes effect from the next note; notes already ringing keep their microphones.",
     "mic.second": "The other pair of microphones, which Mic Blend mixes in. With the same position as Mic Position, Mic Blend does nothing.",
     "mic.blend": "How much of the Second Mic you hear. At 0% only Mic Position plays; at 100% only the Second Mic; between, both, like two faders on a mixing desk. A close pair with a little of a far one keeps the attack and adds the hall. Two pairs hear each partial at different moments, so some reinforce and some cancel, as on a real recording: the tone at 50% isn't halfway. It takes effect from the next note."
   },
@@ -454,23 +454,41 @@
     "mic.position": {
       "when": {
         "param": "tone.piano",
-        "is": 5
+        "in": [
+          0,
+          1,
+          2,
+          4,
+          5
+        ]
       },
-      "why": "Only the Steinway D was recorded from several microphone positions."
+      "why": "The Knight upright has only the microphones it was recorded with."
     },
     "mic.second": {
       "when": {
         "param": "tone.piano",
-        "is": 5
+        "in": [
+          0,
+          1,
+          2,
+          4,
+          5
+        ]
       },
-      "why": "Only the Steinway D was recorded from several microphone positions."
+      "why": "The Knight upright has only the microphones it was recorded with."
     },
     "mic.blend": {
       "when": {
         "param": "tone.piano",
-        "is": 5
+        "in": [
+          0,
+          1,
+          2,
+          4,
+          5
+        ]
       },
-      "why": "Only the Steinway D was recorded from several microphone positions."
+      "why": "The Knight upright has only the microphones it was recorded with."
     }
   }
 }

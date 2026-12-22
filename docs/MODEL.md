@@ -17,6 +17,7 @@ checked against the real piano.
   - [The Steinway B 1890s (VCSL)](#the-steinway-b-1890s-vcsl)
   - [The Steinway D (bitKlavier)](#the-steinway-d-bitklavier)
   - [Microphone positions](#microphone-positions)
+  - [Modelled positions](#modelled-positions)
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
@@ -409,10 +410,11 @@ the same strikes are under Microphone positions, below (10d6/instrument-research
 The Steinway D can be heard from four places (**Mic Position**, `mic.position`): the lip (the default, as
 above), the **Harp** (`HarpOmni`, two omnis over the strings), the **Stage Lid** (`StageLidORTF`, an ORTF pair on
 the stage facing the lid) and the **House** (`HouseORTF`, an ORTF pair in the hall). They are four recordings of
-the same strikes, not a simulation. **Second Mic** and **Mic Blend** mix two of them. The other pianos were
-recorded with one pair each, so the three controls do nothing there and are greyed out.
+the same strikes, not a simulation. **Second Mic** and **Mic Blend** mix two of them. The other grands'
+positions are modelled (Modelled positions, below); the Knight upright has only its own, and the controls are greyed
+out there. On the D, As Recorded and Lip are the same.
 
-- **What a position is.** An `Instrument` of its own (`steinwaydharp`, `-stage`, `-house`; `kMikedPositions` in
+- **What a position is.** An `Instrument` of its own (`steinwaydharp`, `-stage`, `-house`; `kSteinwayDPositions` in
   `src/Instruments.h`) that shares the lip's keys, partials, modes (frequency and decay), swell and hammer tables
   (`using` declarations; `make_header.py` checks them row by row) and has its own levels and phases per layer and
   mic, strike noise, recorded strikes, body ring and level. The JSON names its piano (`"base"`).
@@ -447,6 +449,41 @@ recorded with one pair each, so the three controls do nothing there and are grey
   22 %, House 27 %; Mic Blend towards House 10 % at 25, 16 % at 50. (The Yamaha is 33 %.)
 - **Storage.** The strikes are kept at 8 bits, each 32 samples on their own scale (`strikePacked`), 67-70 dB under
   the sound and 2.3 MB less page.
+
+### Modelled positions
+
+The Yamaha, the Iowa and 1890s Steinways and the Kawai were each recorded with one pair close over the strings, as
+the D's Harp pair was. **As Recorded** (the default) and **Harp** play them as they are; **Lip**, **Stage Lid** and
+**House** are modelled (`tools/model_positions.py` → `src/ModelledMics.h`, applied by `src/Modelled.h`). They say
+what such a position does to a grand, not how that very piano sounded from there: no recording could check it.
+
+What moves is what belongs to the place, read from the D's own move from Harp to there; the rest stays the piano's:
+
+- **Tone**: the change of level with frequency and key, smoothed (0.35 octave, 5 semitones).
+- **Each partial's gain.** Partials stand unevenly around a smooth curve (7.5 dB), and most of that is the strings'
+  and the soundboard's. On the D, `share` of a partial's unevenness at Harp is there at the other positions too:
+  0.6 in the bass, 0.8 above 300 Hz. A second piano agrees (the Headroom Yamaha C3, close pair and tree: 0.56-0.75).
+  So a partial keeps `share` of its own unevenness and takes the rest from the D's partial of the same key and
+  number: gain = tone + (D there − share × D at Harp) − (1 − share) × own. The result is as uneven as a recording
+  (7.8-8.6 dB; the pianos' own 7.5-8.4), where adding the D's change outright would make it more so. Which partial stands
+  out is the D's, not this piano's: that part can't be known.
+- **Left and right**: the level and phase between the microphones are the D's at that place, since the source cancels
+  out of the ratio. So the image narrows with distance as on the D: median L/R correlation 0.15-0.39 at the lip, 0.53-0.68 at the
+  stage lid, 0.82-0.84 in the house (the D's 0.40, 0.64, 0.84).
+- **Strike noise, body ring, recorded strike**: the D's change by band, smoothed over the keys (the recorded strike's
+  level only: its spectrum changes by about 3 dB at most). Below 62 Hz the D's recordings are the hall's floor, so the ring
+  there keeps the piano's decay and takes the next band's level: read as a ring, the rumble left the Yamaha's top
+  notes humming at 49 Hz.
+- **Even keys**: what the partials' gains do to a whole key's loudness is taken out. A real position's uneven keys are
+  a fact; invented ones would be a fault. Single keys end within −4.0 and +3.1 dB of as recorded.
+
+One gain and one turn per partial and mic, at every velocity, and a partial's modes move together: tuning, decay,
+beating and dynamics stay the piano's own. Applied to the D itself from Harp, the method gives its real positions back
+(0.06-0.07 dB): a check of the arithmetic, not of the other pianos. By ear a move is about as large as the D's own
+(from Harp, five keys at velocity 90): Lip 15-21 % (the D's 31), Stage Lid 18-21 % (19), House 24-25 % (25).
+
+The hall isn't in it beyond the body's ring: use Reverb. The tables take 0.2 MB of the page; the positions are built
+once per process, in `prepare` (each an `Instrument`, so Mic Blend and Restrike work as on the D).
 
 ### The top keys' pitch and stiffness
 

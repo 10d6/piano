@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Kawai Lip (modelled)", "params": {"tone.piano": 2, "mic.position": 4, "space.room": 20, "space.type": 2, "space.predelay": 10, "space.lowcut": 90} }
