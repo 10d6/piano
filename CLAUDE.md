@@ -120,7 +120,7 @@ updates the numbers it changes, in the one place they live.
   Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
   synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~2.5 MB to the
-  page, each further microphone position 1.8 MB (23.5 MB with six pianos and three positions).
+  page, each further microphone position 1.8 MB (23.7 MB with six pianos, three positions and the modelled ones).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -162,8 +162,13 @@ updates the numbers it changes, in the one place they live.
     is measured again (`make_header.py` refuses otherwise). Lessons: check blends with `sweep.py --params` as well as
     each position (a phase relation that wandered between layers made blends drop out by 10 dB while each
     position alone was right); a median over layers hid single layers gone wild (140 dB), so check per layer.
-    Not the free strings: they already carry the position's tone. Next, if the owner wants it: modelled placement for the
-    other grands, labelled as modelled (plan: instrument-research, `docs/piano/piano_mic_positions.md`).
+    Not the free strings: they already carry the position's tone. Choice 0 is
+    As Recorded (the D's lip).
+  - Modelled positions for the other grands (`tools/model_positions.py`, `src/Modelled.h`; MODEL.md, Modelled
+    positions): always labelled as modelled. Computed from the finished headers: rerun after any grand's or position's
+    tables change. Lessons: adding the D's whole change per partial would make a piano more uneven than any recording (keep
+    `share` of its own, replace the rest); don't read a decay where the D has only its hall's floor (a 49 Hz hum after
+    release, caught by `silentAfter`).
 
 ## The engine, part by part: rules and lessons
 

@@ -19,17 +19,15 @@ namespace piano_data {
 constexpr const Instrument* kInstruments[] = {&salamander::instrument, &iowa::instrument, &kawai::instrument,
                                                     &knight::instrument, &steinway::instrument, &steinwayd::instrument};
 constexpr int kInstrumentCount = sizeof(kInstruments) / sizeof(kInstruments[0]);
-// The microphone positions a piano was recorded from at once (Mic Position, mic.position; append only).
-// Each is an Instrument of its own over the same strings: it shares the piano's keys, partials and modes
-// and has its own levels, phases, strike and body (tools/analyze_position.py). Only the Steinway D has more
-// than the pair it was measured with.
-constexpr int kMicPositions = 4;
-constexpr int kMiked = 5;   // tone.piano
-constexpr const Instrument* kMikedPositions[kMicPositions] = {&steinwayd::instrument, &steinwaydharp::instrument,
-                                                              &steinwaydstage::instrument, &steinwaydhouse::instrument};
-inline const Instrument* positionOf(const Instrument* piano, int position) {
-  return piano == kInstruments[kMiked] ? kMikedPositions[position < 0 || position >= kMicPositions ? 0 : position] : piano;
-}
+// The microphone positions (Mic Position, mic.position; append only: patches store the index). Each is an
+// Instrument of its own over the same strings: it shares the piano's keys, partials and modes and has its own
+// levels, phases, strike and body. The Steinway D's were recorded at once (tools/analyze_position.py); the
+// other grands' are modelled on them (src/Modelled.h), but for the Harp, where they were recorded; the
+// upright has only its own.
+enum MicPosition { kAsRecorded, kHarp, kStageLid, kHouse, kLip, kMicPositions };
+constexpr const Instrument* kSteinwayDPositions[kMicPositions] = {&steinwayd::instrument, &steinwaydharp::instrument,
+                                                                  &steinwaydstage::instrument, &steinwaydhouse::instrument,
+                                                                  &steinwayd::instrument};
 // the most modes any piano has (Restrike's slots, Piano::modeSlot)
 constexpr int maxOf(int a, int b) { return a > b ? a : b; }
 constexpr int kMaxModes = maxOf(salamander::kModes, maxOf(iowa::kModes, maxOf(kawai::kModes, maxOf(knight::kModes, maxOf(steinway::kModes, steinwayd::kModes)))));

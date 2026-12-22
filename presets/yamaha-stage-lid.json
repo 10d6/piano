@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Yamaha Stage Lid (modelled)", "params": {"mic.position": 2, "space.room": 18, "space.type": 2, "space.predelay": 10, "space.lowcut": 90} }

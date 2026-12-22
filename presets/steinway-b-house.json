@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Steinway B House (modelled)", "params": {"tone.piano": 1, "mic.position": 3, "space.room": 18, "sk.level": 0.9, "space.type": 2, "space.predelay": 10, "space.lowcut": 90} }

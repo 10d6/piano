@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Yamaha Close and Far (modelled)", "params": {"mic.second": 3, "mic.blend": 40, "space.room": 18, "space.type": 2, "space.predelay": 10, "space.lowcut": 90} }

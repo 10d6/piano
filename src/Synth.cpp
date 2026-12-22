@@ -38,6 +38,7 @@
 #include <cstring>
 
 #include "Instruments.h"
+#include "Modelled.h"
 #include "Reverb.h"
 #include "Simd.h"
 
@@ -671,10 +672,10 @@ struct Piano : Synth {
     // patch stores the index.
     piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)", "Kawai grand (VCSL)",
                                                          "Knight upright (VCSL)", "Steinway B 1890s (VCSL)", "Steinway D (bitKlavier)"}).group("Tone");
-    // The microphones, for a piano recorded from several positions at once (src/Instruments.h's
-    // kMikedPositions, append only; docs/MODEL.md, Microphone positions): read at each strike.
-    micPosition = b.add("mic.position").name("Mic Position").choices({"Lip", "Harp", "Stage Lid", "House"}).def(0).group("Microphones");
-    micSecond = b.add("mic.second").name("Second Mic").choices({"Lip", "Harp", "Stage Lid", "House"}).def(3).group("Microphones");
+    // The microphones (src/Instruments.h's MicPosition, append only; docs/MODEL.md, Microphone positions):
+    // recorded for the Steinway D, modelled for the other grands. Read at each strike.
+    micPosition = b.add("mic.position").name("Mic Position").choices({"As Recorded", "Harp", "Stage Lid", "House", "Lip"}).def(0).group("Microphones");
+    micSecond = b.add("mic.second").name("Second Mic").choices({"As Recorded", "Harp", "Stage Lid", "House", "Lip"}).def(3).group("Microphones");
     micBlend = b.add("mic.blend").name("Mic Blend").range(0, 100).def(0).unit("%").modulatable().group("Microphones");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
@@ -743,6 +744,14 @@ struct Piano : Synth {
 
   // the piano being played (the Piano choice, tone.piano): read once per host block (processEvents)
   const pd::Instrument* inst = pd::kInstruments[0];
+  const pd::ModelledPositions* modelled = nullptr;   // the grands' positions, shared by every instance (prepare)
+  // a piano heard from a position: itself, where it was recorded or has no other
+  const pd::Instrument* positionOf(const pd::Instrument* piano, int position) const {
+    if (position < 0 || position >= pd::kMicPositions) return piano;
+    if (piano == &pd::steinwayd::instrument) return pd::kSteinwayDPositions[position];
+    const pd::Instrument* m = modelled ? modelled->of(piano, position) : nullptr;
+    return m ? m : piano;
+  }
 
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
 
@@ -887,6 +896,7 @@ struct Piano : Synth {
     arpOn = info.param("arp.on");
     halfPedal = info.param("sk.halfPedal");
     reverb.prepare(sr);
+    modelled = &pd::ModelledPositions::shared();
     // The noise bands' normalisation below draws from this generator after the old room's impulse
     // (1.6 s of two noise channels) did: keep those draws, so the dry piano stays bit-identical.
     dsp::Rng rng;
@@ -1865,8 +1875,8 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
   const pd::Instrument* second = nullptr;   // the second position, when both are heard
   float micA = 1, micB = 0;                 // their gains: equal power
   {
-    const pd::Instrument* now = pd::positionOf(synth.inst, ctx.choice(synth.micPosition));
-    const pd::Instrument* other = pd::positionOf(synth.inst, ctx.choice(synth.micSecond));
+    const pd::Instrument* now = synth.positionOf(synth.inst, ctx.choice(synth.micPosition));
+    const pd::Instrument* other = synth.positionOf(synth.inst, ctx.choice(synth.micSecond));
     float blend = std::clamp(ctx.get(synth.micBlend) * 0.01f, 0.f, 1.f);
     if (other != now && blend > 0) {
       if (blend >= 1) {
@@ -2502,7 +2512,10 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
         wholeL = 0.01f * (E[l0][0] + (E[l0 + 1][0] - E[l0][0]) * lf - E[layerNear][0]) + shiftL;
         wholeR = 0.01f * (E[l0][1] + (E[l0 + 1][1] - E[l0][1]) * lf - E[layerNear][1]) + shiftR;
       }
-      if (second) {
+      if (second && !second->partialEarly) {   // each mode's own level is blended, as the piano's are
+        wholeL2 = secL - secondLevel(pp, 0);
+        wholeR2 = secR - secondLevel(pp, 1);
+      } else if (second) {
         const auto& E = second->partialEarly[pp];
         wholeL2 = 0.01f * (E[l0][0] + (E[l0 + 1][0] - E[l0][0]) * lf - E[layerNear][0]) + secL - secondLevel(pp, 0);
         wholeR2 = 0.01f * (E[l0][1] + (E[l0 + 1][1] - E[l0][1]) * lf - E[layerNear][1]) + secR - secondLevel(pp, 1);
@@ -2518,8 +2531,9 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
           // reaches the listener as their sum, one component as before.
           const auto& M2 = second->modeLevels[j];
           float a0 = micA * dbToGain(ml), a1 = micA * dbToGain(mr);
-          float b0 = micB * dbToGain(0.01f * M2[layerNear][0] + wholeL2 + secondDb);
-          float b1 = micB * dbToGain(0.01f * M2[layerNear][1] + wholeR2 + secondDb);
+          auto level2 = [&](int mic) { return second->partialEarly ? M2[layerNear][mic] : M2[l0][mic] + (M2[l0 + 1][mic] - M2[l0][mic]) * lf; };
+          float b0 = micB * dbToGain(0.01f * level2(0) + wholeL2 + secondDb);
+          float b1 = micB * dbToGain(0.01f * level2(1) + wholeR2 + secondDb);
           float q0 = second->modePhases[j][layerNear][0] * kPhaseStep, q1 = second->modePhases[j][layerNear][1] * kPhaseStep;
           float x0 = a0 * std::cos(ph0) + b0 * std::cos(q0), y0 = a0 * std::sin(ph0) + b0 * std::sin(q0);
           float x1 = a1 * std::cos(ph0 + sp) + b1 * std::cos(q1), y1 = a1 * std::sin(ph0 + sp) + b1 * std::sin(q1);

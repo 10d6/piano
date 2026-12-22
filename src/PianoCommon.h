@@ -120,4 +120,17 @@ struct Instrument {
   }
 };
 
+// A microphone position modelled for a piano recorded from one place: what it adds to the piano's own tables
+// (src/ModelledMics.h, tools/model_positions.py; hundredths of a dB, turns in pi/127), at every layer alike.
+struct Move {
+  float levelDb;
+  int nPartials, nStrikes;                  // the piano's, to check against
+  const short (*gain)[2];                   // [nPartials]: each partial, per mic
+  const signed char (*turn)[2];             // [nPartials]
+  const short (*body)[2][kNoiseBands];      // [kKeys]
+  const short (*noise)[2][kNoiseBands];     // [kKeys]
+  const short (*decay)[kNoiseBands];        // [kKeys]: the body ring's decay, thousandths of the piano's own
+  const short (*strike)[2][2];              // [nStrikes]: the recorded strike, per mic and window
+};
+
 }  // namespace piano_data
