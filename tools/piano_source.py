@@ -81,6 +81,7 @@ class SteinwayD(Salamander):
     they stand above the softest notes, so their level is lost: it borrows the Salamander's mechanical
     noises and dampers."""
     top_b = (90, 5.8e-3, 0.0935)   # its stiffness above F#6: the line through C4-F#6 (analyze.top_key_fit)
+    guard_bursts = range(21, 109)   # drop a burst found only at medium strikes (analyze.analyze_key)
     whole_layers = True     # its strikes share a partial out among its modes differently from layer to layer
     name = "steinwayd"
     source = ("The bitKlavier Grand by D. Trueman, A. Villalta, M. Wang, J. Gordon, K. Chou and C. Ayers, "
@@ -232,6 +233,7 @@ class Kawai(Audited):
     loud_layers = [3, 4]
     phase_from = 3
     strike_layer = 4
+    guard_bursts = (93,)    # A6: its fundamental fell 4 dB as it was struck harder (analyze.analyze_key)
     hum = 50
     DYN = ["v1", "v2", "v3", "v4"]
     AUDIT = "piano_vcsl_kawai_notes.csv"

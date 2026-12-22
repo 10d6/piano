@@ -238,7 +238,7 @@ def attack_gain(k, p, v):
     return adj[v][b]
 
 
-def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None):
+def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None, measured=None):
     """A partial's modes (tools/analyze_modes.py) as the engine plays them. Returns the first mode's
     index, the count, the characteristic decay and the partial's dev (cents).
 
@@ -299,6 +299,8 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None):
             rows_m.append("  {%.4ff, %.3ff}" % (m["df"] - mean_df, -100.0))
             rows_ml.append("  {" + ", ".join("{%d, %d}" % (round(max(a[0], -150) * 100), round(max(a[1], -150) * 100)) for a in lev) + "}")
             rows_mp.append("  {" + ", ".join("{%d, %d}" % (q(a[0]), q(a[1])) for a in ph) + "}")
+    if measured:
+        eff = morph(measured, rows_m, rows_ml, rows_mp, first)
     p["_early"] = early_levels(rows_m[first:], rows_ml[first:], rows_mp[first:])
     # the partial's level becomes the modes' (summed as powers): what blending between keys, the
     # range cut and the key's loudness work from. analyze.py's was read at its own frequency, which
@@ -306,6 +308,51 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None):
     for v in range(len(lv)):
         lv[v] = [10 * math.log10(eff[v][c] + 1e-30) for c in (0, 1)]
     return first, len(rows_m) - first, dch, dev
+
+
+def morph(measured, rows_m, rows_ml, rows_mp, first):
+    """A partial's modes at the engine's 16 layers on a piano measured at fewer (measured: their engine
+    layers), changed in place. Blended one by one, in dB and with the nearer layer's phases, modes that
+    nearly cancel, and not in the same way at each measured layer, drop out between them (the Kawai's A1
+    by 14 dB, its recordings rising all the way); taken whole from the nearer one, the tone jumps
+    halfway. So the sets are blended as complex amplitudes:
+
+    - each at one loudness (its power over the first 0.3 s, both mics);
+    - the louder layer's turned by the one angle that brings it nearest the softer's, so what they share
+      adds up; the turn is undone evenly on the way, so each measured layer keeps its own phases;
+    - then moved per mic onto the line, in dB, between the two layers' levels over the first 0.3 s.
+
+    The measured layers stay as they are. Returns the modes' power per layer and mic."""
+    import re
+    import numpy as np
+    num = lambda rows: np.array([[float(x) for x in re.findall(r"-?\d+\.?\d*", r)] for r in rows])
+    n = len(rows_m) - first
+    m = num(rows_m[first:])
+    lv = num(rows_ml[first:]).reshape(n, 16, 2) / 100
+    ph = num(rows_mp[first:]).reshape(n, 16, 2) * math.pi / 127
+    t = np.arange(0, 0.3, 0.001)
+    e = np.exp(np.outer(t, m[:, 1] * math.log(10) / 20 + 2j * math.pi * m[:, 0]))
+    z = 10 ** (lv / 20) * np.exp(1j * ph)                       # mode, layer, mic
+    env = np.einsum("tm,mvc->tvc", e, z)
+    power = (np.abs(env) ** 2).mean(0) + 1e-15                  # layer, mic
+    for a, b in zip(measured, measured[1:]):
+        na, nb = math.sqrt(power[a].sum()), math.sqrt(power[b].sum())
+        turn = float(np.angle((env[:, a] * env[:, b].conj()).sum()))
+        for v in range(a + 1, b):
+            w = (v - a) / (b - a)
+            mix = ((1 - w) * z[:, a] / na + w * np.exp(1j * turn) * z[:, b] / nb) * np.exp(-1j * turn * w)
+            got = (np.abs(e @ mix) ** 2).mean(0) + 1e-15
+            z[:, v] = mix * np.sqrt(power[a] ** (1 - w) * power[b] ** w / got)
+    for v in range(measured[0]):
+        z[:, v] = z[:, measured[0]]
+    for v in range(measured[-1] + 1, 16):
+        z[:, v] = z[:, measured[-1]]
+    lv = np.maximum(20 * np.log10(np.abs(z) + 1e-12), -150)
+    q = np.round(np.angle(z) / math.pi * 127).astype(int)
+    for i in range(n):
+        rows_ml[first + i] = "  {" + ", ".join("{%d, %d}" % (round(x * 100), round(y * 100)) for x, y in lv[i]) + "}"
+        rows_mp[first + i] = "  {" + ", ".join("{%d, %d}" % (x, y) for x, y in q[i]) + "}"
+    return (10 ** (lv / 10)).sum(0).tolist()
 
 
 def early_levels(modes, levels, phases):
@@ -470,7 +517,7 @@ def main():
             dl = onset_by_key.get(k["key"], {}).get("delay", [0.0] * len(lv))
             fm, nm, dch = len(rows_m), 0, 0.0
             if p.get("modes") and not k.get("modes_off") and not NO_MODES:
-                fm, nm, dch, dev = emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k)
+                fm, nm, dch, dev = emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k, virtual)
             # a wide cluster (the treble's unisons: at least 15 % of the power off the main component,
             # spread over 6 Hz or more) is played as its components; narrower ones keep the beat model
             cl = p.get("cluster")
@@ -486,7 +533,7 @@ def main():
                 p["beat"], beat_db, p["phase"], arr("x0", "%.2ff"), arr("s0", "%.1ff"), dev, nc,
                 ", ".join("%.2ff" % c for c in cc), ", ".join("%.3ff" % w for w in cw), fm, nm, dch))
             p["_levels"] = lv
-            if d.get("whole_layers"):
+            if d.get("whole_layers") or virtual:
                 rows_e.append("  {" + ", ".join("{%d, %d}" % tuple(a) for a in p.get("_early") or [[0, 0]] * 16) + "}")
             rows_l.append("  {" + ", ".join("{%d, %d}" % (round(max(a[0], -150) * 100), round(max(a[1], -150) * 100))
                                              for a in lv) + "}")

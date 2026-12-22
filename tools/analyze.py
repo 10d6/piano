@@ -528,8 +528,9 @@ def analyze_key(S, k):
             if shapes[i] is None:
                 shapes[i] = next(shapes[j] for j in sorted(range(3), key=lambda j: abs(j - i)) if shapes[j] is not None)
         # a burst found only at medium strikes is a bad fit, not the string's (the Steinway D's D#7: 17 dB, and
-        # it played 7 dB loud at the layers around it): the soft and loud shapes' mean instead
-        if getattr(S, "whole_layers", False) and shapes[1]["x0"] > 6 and max(shapes[0]["x0"], shapes[2]["x0"]) < -20:
+        # it played 7 dB loud at the layers around it): the soft and loud shapes' mean
+        # instead (guard_bursts: the keys to check, per set)
+        if k in getattr(S, "guard_bursts", ()) and shapes[1]["x0"] > 6 and max(shapes[0]["x0"], shapes[2]["x0"]) < -20:
             shapes[1] = {q: 0.5 * (shapes[0][q] + shapes[2][q]) for q in shapes[1]}
         s1, s2, tk, drop, x0, s0 = (shapes[1][k] for k in ("s1", "s2", "tk", "drop", "x0", "s0"))
         beats = [f for f in fits if f["beat"] > 0]

@@ -189,17 +189,17 @@ each; notes already ringing keep their piano when you switch.
   four velocities on 38 keys at their natural levels. The engine takes 30 of them (in the middle the
   recorded whole tones nearest a minor third apart). It has the widest dynamics of the six (about
   34 dB from its softest layer to its loudest): as loud as the Yamaha by ear from velocity 100 up,
-  7 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
+  6 dB quieter at velocity 40 (Dynamics narrows that). Its four layers are separate takes whose
   strings drifted a little between them, so most of its middle partials keep the per-layer decay
   description rather than shared modes, and its treble's soft takes are cut short (1-4 s). It lands a
-  median 18.1 % from its recordings (bass 13.1, middle 14.4, C6 up 32). Its key-up is its own,
+  median 18.0 % from its recordings (bass 13.1, middle 14.4, C6 up 32). Its key-up is its own,
   from VCSL's release recordings: the key and damper's noise, and dampers that land and fall as the
   Kawai's do (in the bass, later and slower after a loud strike); the pedal's noises are the
   Salamander's (not recorded). Try *Kawai Grand*.
 - **Knight upright (VCSL)**: the Versilian Community Sample Library's Knight upright (CC0), recorded
   at two velocities on 45 keys a whole tone apart. Its two layers are close (6-8 dB apart), so its
   dynamics are the narrowest of the six: as loud as the Yamaha at velocity 100-127, 7 dB louder at
-  40 (Dynamics widens that). It lands a median 9.7 % from its recordings (bass 8.8, middle 8.0, C6 up
+  40 (Dynamics widens that). It lands a median 9.8 % from its recordings (bass 8.9, middle 8.0, C6 up
   17). Its key-up is its own, from VCSL's release recordings, and
   its dampers are an old upright's: weak in the bass, so a released bass note rings on for several
   seconds, as in the recordings. Its pedal's noises are still the Salamander's. Try *Knight Upright*.
@@ -207,7 +207,7 @@ each; notes already ringing keep their piano when you switch.
   (CC0), recorded at three velocities on 42 keys a whole tone apart. The library evened out every
   note's level, so its velocity layers' loudness was lost; its release recordings weren't, and they
   put the layers back (the soft one 19 dB, the middle one 8 dB under the loud one). Rendered, it
-  follows the Yamaha's loudness within about a dB at every velocity. It lands a median 11.5 % from
+  follows the Yamaha's loudness within about 2 dB at every velocity. It lands a median 11.4 % from
   its recordings (bass 9.6, middle 9.2, C6 up 23). Its key-up is its own, from those release
   recordings (the bass rings on for a few seconds); its pedal's noises are the Salamander's. Try
   *Steinway B 1890s*.

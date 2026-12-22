@@ -109,6 +109,8 @@ constexpr Instrument instrument{
   salamander::pedalRing, salamander::damperDelayMs, salamander::damperDepth, salamander::damperRing,
   kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,
   strikeLevels, &strikeData[0][0][0],
+  nullptr, nullptr, nullptr, {0, 15},
+  partialEarly,
 };
 
 }  // namespace iowa

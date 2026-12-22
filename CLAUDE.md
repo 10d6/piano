@@ -120,7 +120,7 @@ updates the numbers it changes, in the one place they live.
   Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
   synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~2.5 MB to the
-  page (17.7 MB with six).
+  page (18.0 MB with six).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -152,7 +152,9 @@ updates the numbers it changes, in the one place they live.
     beating unisons spread a "wow" to F♯4-G4 until F♯4 was measured instead.
   - Steinway D: right at every layer, it still dropped out *between* two (C6 by 8.6 dB): its layers
     balance a partial's modes differently, so the engine plays the nearer layer's modes whole
-    (`partialEarly`; null for the others). After adding a piano, sweep every velocity (`tools/measure/sweep.py`), not only the
+    (`partialEarly`). The pianos with 2-4 layers had it worse (the Kawai's A1 by 14 dB, blended across
+    wide gaps): `make_header.morph` blends their modes as complex amplitudes, one set turned to agree
+    with the other; taking the nearer set whole cured the dropouts but jumped halfway. After adding a piano, sweep every velocity (`tools/measure/sweep.py`), not only the
     layers' own: the distance and `compare.py` render only those. Its top keys' pitch needed the
     fundamental and the stiffness line (`top_b`); its key releases' level is lost.
   - Virtual mics: the owner chose the lip pair as the Steinway D's default; other positions of the same
