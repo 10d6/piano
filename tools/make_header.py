@@ -299,12 +299,28 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None):
             rows_m.append("  {%.4ff, %.3ff}" % (m["df"] - mean_df, -100.0))
             rows_ml.append("  {" + ", ".join("{%d, %d}" % (round(max(a[0], -150) * 100), round(max(a[1], -150) * 100)) for a in lev) + "}")
             rows_mp.append("  {" + ", ".join("{%d, %d}" % (q(a[0]), q(a[1])) for a in ph) + "}")
+    p["_early"] = early_levels(rows_m[first:], rows_ml[first:], rows_mp[first:])
     # the partial's level becomes the modes' (summed as powers): what blending between keys, the
     # range cut and the key's loudness work from. analyze.py's was read at its own frequency, which
     # in the bass was often a few Hz off the partial, and up to 30 dB low there
     for v in range(len(lv)):
         lv[v] = [10 * math.log10(eff[v][c] + 1e-30) for c in (0, 1)]
     return first, len(rows_m) - first, dch, dev
+
+
+def early_levels(modes, levels, phases):
+    """A partial's level over its first 0.3 s, [layer][mic] in hundredths of a dB, as the engine adds up its
+    modes (their rows as written in the header): partialEarly."""
+    import re
+    import numpy as np
+    num = lambda row: [float(x) for x in re.findall(r"-?\d+\.?\d*", row)]
+    m = np.array([num(r) for r in modes])
+    lv = np.array([num(r) for r in levels]).reshape(len(modes), 16, 2) / 100
+    ph = np.array([num(r) for r in phases]).reshape(len(modes), 16, 2) * math.pi / 127
+    t = np.arange(0, 0.3, 0.001)
+    e = np.exp(np.outer(t, m[:, 1] * math.log(10) / 20 + 2j * math.pi * m[:, 0]))
+    z = np.einsum("tm,mvc->tvc", e, 10 ** (lv / 20) * np.exp(1j * ph))
+    return np.round(1000 * np.log10((np.abs(z) ** 2).mean(0) + 1e-15)).astype(int).tolist()
 
 
 def spread(vals, virtual, mode="interp", fill=None):
@@ -367,7 +383,8 @@ def spread_piano(d, virtual):
 
 
 NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)",
-         "knight": "Knight upright (VCSL)", "steinway": "Steinway B 1890s (VCSL)"}   # display names of pianos whose JSON has no "name"
+         "knight": "Knight upright (VCSL)", "steinway": "Steinway B 1890s (VCSL)",
+         "steinwayd": "Steinway D (bitKlavier)"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
 
 
@@ -428,10 +445,13 @@ def main():
     clean_onsets(onset_by_key, [k["key"] for k in keys])
     rows_k, rows_p, rows_l, rows_ph = [], [], [], []
     rows_m, rows_ml, rows_mp = [], [], []
+    rows_e = []     # partialEarly: a piano whose modes play whole between layers ("whole_layers" in its JSON)
     for k in keys:
         first = len(rows_p)
         for p in sorted(k["partials"], key=lambda p: p["n"]):
             lv = [list(a) for a in p["levels"]]
+            if k.get("plain_db") and not p.get("modes"):   # tools/calibrate_plain.py
+                lv = [[x + k["plain_db"] for x in a] for a in lv]
             if max(max(a) for a in lv) < -96:
                 continue                       # never above the noise
             drop = min(0.0, max(-60.0, p["drop"]))
@@ -466,6 +486,8 @@ def main():
                 p["beat"], beat_db, p["phase"], arr("x0", "%.2ff"), arr("s0", "%.1ff"), dev, nc,
                 ", ".join("%.2ff" % c for c in cc), ", ".join("%.3ff" % w for w in cw), fm, nm, dch))
             p["_levels"] = lv
+            if d.get("whole_layers"):
+                rows_e.append("  {" + ", ".join("{%d, %d}" % tuple(a) for a in p.get("_early") or [[0, 0]] * 16) + "}")
             rows_l.append("  {" + ", ".join("{%d, %d}" % (round(max(a[0], -150) * 100), round(max(a[1], -150) * 100))
                                              for a in lv) + "}")
             phs = p.get("phases") or [[-math.pi / 2, -math.pi / 2 + p["phase"]]] * len(lv)
@@ -691,6 +713,9 @@ def main():
         out.write("constexpr float surfGamma[kLayers] = {" + ", ".join("%.3ff" % v for v in sf["gamma"]) + "};\n")
         out.write("constexpr float surfKeySlope = %.6ff, surfGammaSlope = %.6ff, surfRigidHz = %.1ff, surfMassHz = %.1ff, surfMassSlope = %.6ff;\n\n"
                   % (sf["f12_per_key"], sf["gamma_per_key"], sf["rigid_hz"], sf["mass_hz_c4"], sf["mass_per_key"]))
+    if rows_e:
+        out.write("// each partial's level over its first 0.3 s as its modes add up, per layer and mic (hundredths of a dB)\n")
+        out.write("constexpr short partialEarly[kPartials][kLayers][2] = {\n" + ",\n".join(rows_e) + "\n};\n\n")
     if not mech_from:
         write_mech(out, sibling("mech.json"))
         write_dampers(out, sibling("dampers.json"))
@@ -701,11 +726,12 @@ def main():
     write_strike(sibling("strike.npz"), [k["key"] for k in keys],
                  os.path.join(os.path.dirname(sys.argv[2]), name[:-len("Data.h")] + "Strike.h"), name,
                  display, mech_from, source, virtual, level_db,
-                 fall="fall" in json.load(open(sibling("dampers.json")))["tables"] if not mech_from else False)
+                 fall="fall" in json.load(open(sibling("dampers.json")))["tables"] if not mech_from else False,
+                 whole=bool(rows_e))
     print(f"{len(keys)} keys, {len(rows_p)} partials")
 
 
-def write_strike(path, key_list, out_path, data_name, name, mech_from, source, virtual=None, level_db=0.0, fall=False):
+def write_strike(path, key_list, out_path, data_name, name, mech_from, source, virtual=None, level_db=0.0, fall=False, whole=False):
     """The strike as recorded (tools/analyze_strike.py), into its own header next to the data's:
     one response per measured key from A2 up, per mic, 16-bit, with its level per layer, mic and
     window (the knock, then its slower part). Keys without one keep the band noise. The header ends
@@ -768,7 +794,9 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
                 f"  {m}pedalRing, {m}damperDelayMs, {m}damperDepth, {m}damperRing,\n"
                 "  kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,\n"
                 "  strikeLevels, &strikeData[0][0][0],\n"
-                + (f"  damperFall, damperDelayLoud, damperFallLoud, {{kDamperLayers[0], kDamperLayers[1]}},\n" if fall else "") +
+                + (f"  damperFall, damperDelayLoud, damperFallLoud, {{kDamperLayers[0], kDamperLayers[1]}},\n" if fall else
+                   "  nullptr, nullptr, nullptr, {0, 15},\n" if whole else "") +
+                ("  partialEarly,\n" if whole else "") +
                 "};\n\n")
         o.write(f"}}  // namespace {PIANO}\n}}  // namespace piano_data\n")
 

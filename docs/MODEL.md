@@ -15,6 +15,7 @@ checked against the real piano.
   - [The Kawai grand (VCSL)](#the-kawai-grand-vcsl)
   - [The Knight upright (VCSL)](#the-knight-upright-vcsl)
   - [The Steinway B 1890s (VCSL)](#the-steinway-b-1890s-vcsl)
+  - [The Steinway D (bitKlavier)](#the-steinway-d-bitklavier)
   - [The top keys' pitch and stiffness](#the-top-keys-pitch-and-stiffness)
   - [How a piano with fewer layers is stored](#how-a-piano-with-fewer-layers-is-stored)
   - [Adding a piano](#adding-a-piano)
@@ -160,7 +161,7 @@ Things to know about these recordings:
 
 ## Other pianos
 
-The engine plays any of five measured pianos (**Piano**, `tone.piano`, in Tone): each is a
+The engine plays any of six measured pianos (**Piano**, `tone.piano`, in Tone): each is a
 real instrument measured from its own recordings by the same pipeline, and every control, the
 creative additions included, works the same on each. The Salamander's Yamaha C5 is the default
 and stays bit-identical to the single-piano engine. The rest of this document describes the
@@ -271,7 +272,7 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
 - **Short treble takes.** From D♯5 up, the soft takes stop after 1-4 s (faded to digital silence),
   the loud ones after 2-5 s: decays there are measured over what there is.
 - **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 8.27 dB (`level_piano.py`, each
-  key against the Salamander's nearest measured key). Its dynamics are the widest of the five:
+  key against the Salamander's nearest measured key). Its dynamics are the widest of the six:
   rendered, it is as loud as the Salamander from velocity 100 up (median within 0.6 dB-equivalent),
   1.3 dB quieter at 70 and 6.7 dB quieter at 40.
 - **Its own key release** (`tools/analyze_releases.py` → `kawai_mech.json`, `kawai_dampers.json`):
@@ -302,7 +303,7 @@ notes are one release take per key and pedal-down and pedal-up takes.
   v2's, the medium one both together. Unlike the Kawai's, its two layers fit shared modes well (1.0-2.3
   dB from A0 to G5, against 2.6-6.6 dB for the per-layer description), so modes carry it to the top.
 - **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 9.97 dB. Its two layers are close,
-  so its dynamics are the narrowest of the five: rendered, it is as loud as the Yamaha at velocity
+  so its dynamics are the narrowest of the six: rendered, it is as loud as the Yamaha at velocity
   100-127 (−0.8 / +0.1 dB-equivalent), 3.3 louder at 70 and 7.4 louder at 40 (Dynamics widens that).
 - **Its own key release** (`tools/analyze_releases.py`, as the Kawai's): its 45 takes carry no velocity
   ("v0"); their level at key-up matches v1's 1-2 s into the note as well as v2's 2-3 s, so they stand
@@ -363,6 +364,43 @@ the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; au
 How close it is (`perceptual.py --sal <steinway>`, 30 keys × 3 layers, engine layers 4, 10, 15):
 median **11.5 %** (bass 9.6, middle 9.2, C6 up 23.1; v2 13.6, v3 11.0, v4 10.9). The weakest: the top
 keys at v2 (A♭7 71 %, D7 43 %, F♯7 37 %). The docs/TESTING.md table has the rest.
+
+### The Steinway D (bitKlavier)
+
+The bitKlavier Grand (Princeton University, 2021; D. Trueman, A. Villalta, M. Wang, J. Gordon, K. Chou
+and C. Ayers; CC BY 4.0): a new Steinway D, lid open, in a hall, at the Salamander's own 30 keys and 16
+layers, 44.1 kHz / 16-bit, recorded through nine microphone pairs at once. This is the pair at the piano's
+lip (`LipCardioid`: two cardioids facing the open lid), the owner's choice of default; other positions of
+the same strikes are the next step (10d6/instrument-research, `docs/piano/piano_mic_positions.md`: the audit
+of the recordings and the plan). `piano_source.SteinwayD`; `tools/fetch_bitklavier.sh` there fetches them.
+
+- **The recordings.** Every file was balanced by hand (a gain of a dB or two), trimmed to its attack with a
+  5 ms fade in, and denoised. The layers step up evenly on every key (24-29 dB from v1 to v16).
+- **Borrowed.** Its key releases (`rel1`-`88`) were raised until some stand above the softest notes, so their
+  level is lost: the mechanical noises and dampers are the Salamander's, as the Iowa piano's are. The hammer's
+  simulated surface too.
+- **The top keys' pitch** (`analyze.top_key_fit`, for a set with `top_b`). From A6 up the free fit failed: the
+  second partial it found was an exact double of the fundamental (2 f1, 20-45 cents under the string's own), so
+  B came out zero, or it fell back to nominal pitch on keys tuned 34-62 cents sharp. There the fundamental is
+  measured, and B is the piano's own line through C4-F♯6 (5.8 × 10⁻³ at F♯6, × 1.098 a semitone), set by the
+  third partial where one stands clear: it lands within 12 cents of the line's place on every key that
+  has one.
+- **Between two layers, the nearer one's modes whole** (`whole_layers` → `partialEarly`). Its strikes share a
+  partial out among its modes differently from layer to layer: halfway between two layers, the modes' levels
+  blended one by one with the nearer one's phases, 377 of its 1066 modal partials moved more than 1.5 dB (81 of
+  the Salamander's 1123). Where the modes nearly cancel, the note dropped out: C6 by 8.6 dB between velocities
+  92 and 119, its recordings rising all the way. So the engine plays the nearer layer's modes as they are, all
+  moved by one gain per mic to the partial's level between the layers: its power over the first 0.3 s, as the
+  modes add up (`make_header.early_levels`). At a layer itself nothing changes. Pulling each layer's modes
+  towards shared proportions instead was tried and dropped: the strikes really differ, and what steadied the
+  steps moved the layers. The other pianos have no such table and play as before.
+- **Two measurements guarded** on the same set: a level read in a beat's trough (one layer more than 3 dB under
+  its neighbours, against the partial's band over 0.3 s) takes theirs (`steady_levels`), and a burst found only
+  at medium strikes is dropped (D♯7's, 17 dB: it played 7 dB loud there).
+- **C7 and D♯7 levelled by rendering** (`tools/calibrate_plain.py`, −3.9 and +2.7 dB): partials without modes
+  start their beat or cluster together, which can add up above the level measured.
+- **Level** +2.65 dB (`level_piano.py`). Tuning: the bass 5-26 cents flat, the top three keys 34-62 sharp. Its strings
+  from D♯1 to D♯2 are 9-33 % less stiff than the C5's (B 6.5-7.4 × 10⁻⁵).
 
 ### The top keys' pitch and stiffness
 
@@ -2223,7 +2261,7 @@ Every parameter, by the ID a patch stores, with the section that explains it.
 | Velocity Map | `play.velmap` | Smooth / As Recorded (Velocity, above) |
 | Touch, Dynamics, Tone Range, Soft Attack | `play.touch`, `play.dynamics`, `play.tone`, `play.softattack` | velocity → level, tone, swell |
 | Soft Pedal | `play.softpedal` | una corda (CC 67): softer felt, then one string of each two or three left out (The soft pedal, above) |
-| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL), Steinway B 1890s (VCSL) (Other pianos, above) |
+| Piano | `tone.piano` | which measured piano plays: Yamaha C5 (Salamander), Steinway B (Iowa), Kawai grand (VCSL), Knight upright (VCSL), Steinway B 1890s (VCSL), Steinway D (bitKlavier) (Other pianos, above) |
 | Brightness | `tone.bright` | partial tilt, dB per octave of partial number |
 | Attack | `tone.attack` | swell time τ |
 | Hammer | `tone.hammer` | the strike's level (recorded from A2 up, band noise below) |

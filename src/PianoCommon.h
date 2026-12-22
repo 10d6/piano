@@ -98,6 +98,11 @@ struct Instrument {
   const float* damperDelayLoud = nullptr;
   const float* damperFallLoud = nullptr;
   float damperLayers[2] = {0, 15};
+  // each partial's level over its first 0.3 s as its modes add up (hundredths of a dB, [nPartials]), for a
+  // piano whose modes are balanced differently from layer to layer (the Steinway D): between two layers it
+  // plays the nearer one's modes whole, moved to the level between (docs/MODEL.md, Modes). Null: each
+  // mode's own level is blended
+  const short (*partialEarly)[kLayers][2] = nullptr;
 
   const signed char* releaseEnvOf(int i) const { return releaseEnv + i * releaseFrames; }
   const signed char* pedalDownEnvOf(int i) const { return pedalDownEnv + i * pedalDownFrames; }

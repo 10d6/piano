@@ -18,7 +18,7 @@ import numpy as np
 import soundfile as sf
 
 # the pianos in the engine's order (the Piano choice, tone.piano; src/Instruments.h)
-PIANOS = ["salamander", "iowa", "kawai", "knight", "steinway"]
+PIANOS = ["salamander", "iowa", "kawai", "knight", "steinway", "steinwayd"]
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 RATE = 48000
 # the Salamander's 16 velocity ranges: the engine's layers' velocities for every piano
@@ -51,6 +51,7 @@ class Salamander:
     phase_from = 9                                    # layers (1-based, from here up) for the mics' phase
     strike_layer = 13                                 # the recorded strike's own layer (velocity 100)
     hum = 50                                          # the mains hum's frequency (Hz)
+    own_mech = True                                   # key release, pedal and damper recordings it can be measured from
 
     def __init__(self, root):
         self.root = Path(root)
@@ -71,12 +72,44 @@ class Salamander:
         return LAYER_VEL[self.virtual[layer - 1]]
 
 
+class SteinwayD(Salamander):
+    """The bitKlavier Grand (Princeton University, 2021; CC BY 4.0): a new Steinway D, lid open, in a
+    hall, at the Salamander's 30 keys and 16 layers, 44.1 kHz stereo, through nine mic pairs at once.
+    This is the pair at the piano's lip (LipCardioid: DPA 4011 cardioids facing the open lid). Every
+    file was balanced by hand (a gain of a dB or two; instrument-research, piano_mic_positions.md),
+    trimmed to its attack (a 5 ms fade in) and denoised. Its key releases (rel1-88) were raised until
+    they stand above the softest notes, so their level is lost: it borrows the Salamander's mechanical
+    noises and dampers."""
+    top_b = (90, 5.8e-3, 0.0935)   # its stiffness above F#6: the line through C4-F#6 (analyze.top_key_fit)
+    whole_layers = True     # its strikes share a partial out among its modes differently from layer to layer
+    name = "steinwayd"
+    source = ("The bitKlavier Grand by D. Trueman, A. Villalta, M. Wang, J. Gordon, K. Chou and C. Ayers, "
+              "Princeton University (CC BY 4.0), lip cardioid pair")
+    hum = 60
+    own_mech = False
+
+    def __init__(self, root):
+        # the package unpacked (instrument-research's tools/fetch_bitklavier.sh: <Pair>/<package>/*.wav)
+        p = Path(root)
+        super().__init__(p if (p / "A0v1.wav").exists() else next(p.glob("*/A0v1.wav")).parent)
+
+    def path(self, key, layer):
+        return self.root / f"{note_name(key)}v{layer}.wav"
+
+    def load(self, key, layer):
+        from scipy.signal import resample_poly
+        x, sr = sf.read(self.path(key, layer), dtype="float64", always_2d=True)
+        assert sr == 44100
+        return trim(resample_poly(x, 160, 147, axis=0), RATE), RATE
+
+
 class Audited:
     """A set read through instrument-research's audit of its file names
     (data/struck_string_measurements/piano_<set>_notes.csv: which key each file sounds, by its
     measured pitch), resampled to 48 kHz. A key missing at a layer is its nearest recorded
     neighbour's recording, transposed by resampling (SUBSTITUTES: (key, layer) → (recorded key,
     semitones)). Subclasses say where the files are and how the set is layered."""
+    own_mech = False   # (tools/analyze_releases.py's files, where it has them, take over in make_header.py)
     DYN = []
     AUDIT = ""
     SUBSTITUTES = {}
@@ -293,8 +326,13 @@ def open_source(path):
     """The recording set in a directory: the Salamander's (Samples/*.flac), the Iowa piano's (pp/,
     mf/, ff/, as instrument-research keeps it in audio/iowa_mis/piano), VCSL's Kawai grand
     (Chordophones/Zithers/Grand Piano, Kawai, with Sustains/) or VCSL's Knight upright (Upright
-    Piano, Knight) or VCSL's Steinway B (Grand Piano, Steinway B, with NoSus/)."""
+    Piano, Knight) or VCSL's Steinway B (Grand Piano, Steinway B, with NoSus/), or the bitKlavier
+    Grand's LipCardioid package (A0v1.wav ...)."""
     p = Path(path)
+    if (p / "A0v1.wav").exists() or any(p.glob("*/A0v1.wav")):
+        if "LipCardioid" not in str(p.resolve()):
+            raise SystemExit(f"{path}: the engine's Steinway D is measured from the LipCardioid package")
+        return SteinwayD(p)
     if (p / "Samples").is_dir():
         return Salamander(p)
     if (p / "ff").is_dir() and (p / "pp").is_dir():
@@ -306,4 +344,4 @@ def open_source(path):
     if (p / "Sustains").is_dir() and "Kawai" in p.resolve().name and "Legacy" not in p.resolve().name:
         return Kawai(p)
     raise SystemExit(f"{path}: not a recording set this knows (the Salamander's, audio/iowa_mis/piano, "
-                     "or VCSL's Grand Piano, Kawai, Upright Piano, Knight or Grand Piano, Steinway B)")
+                     "VCSL's Grand Piano, Kawai, Upright Piano, Knight or Grand Piano, Steinway B, or the bitKlavier Grand's LipCardioid)")
