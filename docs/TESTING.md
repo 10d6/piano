@@ -192,7 +192,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `key-maps-extreme.json` | every map at its extreme, Key Map Depth 200 %: loud chords across the keyboard and soft single notes, silent at 3.6 s (keys above E6 kept out: they have no dampers) |
 | `prepared.json` | *Prepared Sonata* (bolts and mutes): a phrase, above −48 dB at 3.2 s, silent at 5.6 s, limiter under 1 dB |
 | `prepared-gongs.json` | *Bolted Gongs* (a bolt on every key from C2 to C6): a staccato run, limiter under 1 dB |
-| `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json` | the other pianos (`tone.piano` 1-4, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
+| `iowa.json`, `kawai.json`, `knight.json`, `steinway-vcsl.json`, `steinway-d.json` | the other pianos (`tone.piano` 1-5, Restrike 50 %): a pedalled phrase and single notes down to A0, sounds within 20 ms, holds its level at 1-5.2 s, limiter under 3 dB, silent 0.4 s before the end (8 s; the Knight 16 s and the 1890s Steinway 12 s, for their weak dampers) |
 | `mod-phrase.json` | *Tidal Arp* (Shape 1 Free over 4 bars on `arp.phraseSustain`, LFO 4 on Hardness): a latched arpeggio swelling ~10 dB and back over 8.7 s, silent after all-notes-off |
 
 CI also compares every PR's renders with its base branch's, byte for byte (below: Renders stay
@@ -331,6 +331,27 @@ layers 4, 10, 15 are its v2-v4, their levels restored: MODEL.md, The Steinway B 
 | loudness against the Salamander, rendered (median of 30 keys) | +0.5 / +0.1 / +1.1 / +1.2 dB-equivalent at velocity 127 / 100 / 70 / 40 | the restored layer offsets |
 | `stress.py` with `tone.piano=4` (balanced, overlap) | 0 of 300 passages ringing 8 s after release (`--tail 8`; at 3 s about a fifth still ring) | |
 | `bench-web.cjs` with `tone.piano=4`, pedalled glissando | 4.3× realtime (the Salamander's 4.4× on the same machine) | |
+
+The Steinway D (bitKlavier), `--sal <the bitKlavier Grand's LipCardioid package>` (all 16 layers its own):
+
+| Measure | Steinway D (bitKlavier) | Note |
+|---|---|---|
+| `perceptual.py`: 30 keys × layers 4, 8, 13, 16 | median 8.5 %, mean 12.3 %, attack 9.3, early 6.3, sustain 9.6; bass 8.6, middle 5.5, C6 up 23.4 %; by layer 9.0 / 7.5 / 7.1 / 10.2 | nearer than its next layer up (yardstick 10.0 %) |
+| worst notes | C8 30-47 %, A7 34-42 % at layers 4-8, D♯7 37-41 %, C7 34 % at layer 4 | the top keys' few partials, as on every piano |
+| `sweep.py`: every velocity from 20 to 125 (steps of 3), how far a note falls under a softer one's level (first 0.3 s) | none of the 30 measured keys over 1.5 dB (before `partialEarly` and the guards: 6, C6 8.6 dB, D♯7 6.4); of the 58 between, C♯6 2.1 dB from velocity 107 up | the Salamander: none of 88 |
+| `compare.py` | 0.2–5.3 dB (A5 at layer 16 5.3, 2.0 in the first 0.5 s; the rest ≤ 2.7) | |
+| `levels.py` | −0.1 / 0.0 / 0.0 / 0.0 / 0.0 dB at 0.1 / 0.5 / 1 / 2 / 4 s | |
+| `groups.py` | within 0.5 dB to 0.4 s; n7-24 −2 at 1.4 s | |
+| `ring.py` | +1…+3 dB at 0.3-0.6 s; −9…+8 at 1-1.5 s, 24-51 dB weak at 2-3 s | |
+| `balance.py` | 9.8 dB mean \|diff\| | |
+| `fluctuation.py` | 3.9 dB against 3.7; L/R correlation 0.45 against 0.37 | |
+| `decay_by_velocity.py` | within 0.9 dB, but layers 14 and 16 −2.5 / −1.8 dB at 2.5 / 1.5 s | |
+| `attack.py` | medians −1.1…−0.1 dB but 8 kHz −5.4; worst +22 dB at 62 Hz | |
+| `between.py` | 2.7 / 2.6 / 2.0 / 5.0 dB at 0–40 ms / –150 ms / –400 ms / –1 s | |
+| `freestrings.py` | 30.3 dB weak (Salamander 29) | not a target |
+| loudness against the Salamander, rendered (median of 30 keys) | −0.1 / +0.7 / −0.5 / −2.3 dB-equivalent at velocity 127 / 100 / 70 / 40; C7 up −3.6 / −5.7 at 70 / 40 | |
+| `stress.py` with `tone.piano=5` (300 balanced, 200 overlap, 200 with `string.restrike=100`) | 0 passages ringing | |
+| `bench-web.cjs` with `tone.piano=5`, pedalled glissando | 3.0× realtime (the Salamander 3.5×, main's page 3.0×, on the same, noisy machine) | |
 
 Also:
 
@@ -471,7 +492,7 @@ reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp
 when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
 worst case no slower than main's on the same machine.
 
-**The page's size.** 14.7 MB with five pianos: each adds about 2.5 MB (its tables and its recorded
+**The page's size.** 17.7 MB with six pianos (14.8 with five): each adds 2.5-2.9 MB (its tables and its recorded
 strikes; the Salamander's are 1.3 MB, 22 keys × 2 mics × 0.3 s of 16-bit samples). One piano was
 4.6 MB, 2.9 MB before the recorded strike and 2.3 MB before the modes. Loading pianos on demand is
 worth considering before adding more.
@@ -542,7 +563,7 @@ and by listening (a page of renders on the PR).
 | the preparations (Bolt, Wedge, Free, their gains) | + renders with no Prepared maps against the previous build, byte for byte (and a Mute alone); `tools/make_werner_preset.py` then `tools/measure/prepared.py` (and `--fits`), `keymaps.py`; `stress.py` with *Measured Preparation*'s maps |
 | the page (UI) | + `browser-test.cjs`, `panel.cjs`, and screenshots of every tab (the browser test shows only the first: click **Keys** and **Synthesis** and open a few panels with Playwright) |
 | speed (the SIMD loops, `src/Simd.h`) | + `cmp` every `--check` WAV against the previous build, and renders at `--block` 1, 7 and 37 and `--sr 44100` (the leftover-sample paths), and a `-DPIANO_SIMD_SCALAR` build; `bench-web.cjs` on a Release build only |
-| one piano's data, or a new piano | + `cmp` the other pianos' renders against a worktree build of main; `run_all.py --sal <its recordings>`; `stress.py` with `tone.piano=N` and its `--tail`; loudness against the Yamaha; `dampers.py` against its release takes (MODEL.md, Adding a piano) |
+| one piano's data, or a new piano | + `sweep.py --piano N` (no note quieter as it is struck harder: the other measurements only render the layers' own velocities); `cmp` the other pianos' renders against a worktree build of main; `run_all.py --sal <its recordings>`; `stress.py` with `tone.piano=N` and its `--tail`; loudness against the Yamaha; `dampers.py` against its release takes (MODEL.md, Adding a piano) |
 | the key maps | + renders with neutral maps against the previous build, byte for byte; `keymaps.py`; `stress.py` with a preset's maps |
 | a multi, or what a note's level reaches | + `zone-quiet`, `echo-restrike`; `stress.py --multi multis/<m>.json` for each factory multi; `multi-page.cjs` |
 
@@ -552,6 +573,15 @@ These are tracked rather than hidden. (The keys between the measured ones are no
 left out, they are 25 % from their recordings, and so is a real neighbouring key's recording
 played at their pitch. See `neighbour.py`, above.)
 
+- **Notes that drop out between two layers** (`sweep.py`: a note over 1.5 dB quieter than at a softer strike,
+  velocity 20-125, 88 keys): the Kawai 35 keys (G♯1-A♯1 by 11.5-14.4 dB near velocity 40, F4-G4 by 5 near 100), the
+  1890s Steinway 14 (up to 6.5), the Knight 6 (up to 5.3), the Iowa Steinway 5 (up to 4.3), the Salamander none.
+  The Steinway D had it too and was given `partialEarly` (MODEL.md, The Steinway D), which should cure these as
+  well; it changes how they sound, so it is left for a PR of its own. Some may be the recordings' own.
+- **The Steinway D's C♯6** (between measured keys) falls about 2 dB from velocity 107 up instead of rising; and its
+  key release, pedal and dampers are borrowed (MODEL.md, The Steinway D).
+- **The Salamander's F♯3** renders 3.5-5.3 dB louder than its recording over 0.02-0.5 s at layers 4-16 (every other
+  key within 1.5 dB, bar A7 and C8's loudest). Found while checking the Steinway D; not looked into.
 - **The treble** (C6 up, 22.3 %; C8 42 %, D#7 32 %, C#8 28 %) is now the weakest measured region:
   most of its partials are too noisy for the modal fit to beat the older description, which they
   keep. (C5 and nearby, long the weakest, is at 5.5 % since the recorded strike.)

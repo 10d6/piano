@@ -70,7 +70,8 @@ updates the numbers it changes, in the one place they live.
   nothing; the voice loop is bound by its shuffles, not latency.
 - **Presets are embedded at build time**: rebuild before `--check` after editing one.
 - **Licences.** The Salamander recordings are CC BY 3.0: keep the attribution in README and in
-  the plugin/release notes. Keep the Iowa set's credit and Werner's (CC BY 3.0) in README. A new
+  the plugin/release notes. Keep the Iowa set's credit, Werner's (CC BY 3.0)
+  and the bitKlavier Grand's (CC BY 4.0) in README and the release notes. A new
   piano's licence mustn't add conditions beyond CC BY.
 
 ## Working on the sound
@@ -114,11 +115,12 @@ updates the numbers it changes, in the one place they live.
 
 ## The pianos
 
-- **Five** (`tone.piano`; docs/MODEL.md, Other pianos): the Salamander's Yamaha C5 (default), the
-  Iowa Steinway B, VCSL's Kawai grand, Knight upright and 1890s Steinway B. The engine reads every
+- **Six** (`tone.piano`; docs/MODEL.md, Other pianos): the Salamander's Yamaha C5 (default), the
+  Iowa Steinway B, VCSL's Kawai grand, Knight upright and 1890s Steinway B, and the bitKlavier
+  Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
   synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~2.5 MB to the
-  page (14.7 MB with five).
+  page (17.7 MB with six).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -148,6 +150,13 @@ updates the numbers it changes, in the one place they live.
   - 1890s Steinway: the source normalised its notes, so `LAYER_DB` restores the layers from its
     unnormalised release takes (`Rel/`), which `RELEASE_DB` puts on the notes' scale. G♯4's
     beating unisons spread a "wow" to F♯4-G4 until F♯4 was measured instead.
+  - Steinway D: right at every layer, it still dropped out *between* two (C6 by 8.6 dB): its layers
+    balance a partial's modes differently, so the engine plays the nearer layer's modes whole
+    (`partialEarly`; null for the others). After adding a piano, sweep every velocity (`tools/measure/sweep.py`), not only the
+    layers' own: the distance and `compare.py` render only those. Its top keys' pitch needed the
+    fundamental and the stiffness line (`top_b`); its key releases' level is lost.
+  - Virtual mics: the owner chose the lip pair as the Steinway D's default; other positions of the same
+    strikes come next (plan: instrument-research, `docs/piano/piano_mic_positions.md`).
 
 ## The engine, part by part: rules and lessons
 

@@ -1,6 +1,6 @@
 // Piano: a modal piano whose strings are measured from a real one (a choice of five: the
-// Salamander's Yamaha C5, the Iowa MIS Steinway B, and VCSL's Kawai grand, Knight upright and
-// 1890s Steinway B, src/Instruments.h; the Salamander below).
+// Salamander's Yamaha C5, the Iowa MIS Steinway B, VCSL's Kawai grand, Knight upright and
+// 1890s Steinway B, and the bitKlavier Grand, a Steinway D, src/Instruments.h; the Salamander below).
 //
 // Each key is a bank of decaying sine partials. Everything about them comes
 // from measurements of the Salamander Grand Piano V3 recordings
@@ -670,7 +670,7 @@ struct Piano : Synth {
     // Which measured piano plays (src/Instruments.h; docs/MODEL.md, Other pianos). Append only: a
     // patch stores the index.
     piano = b.add("tone.piano").name("Piano").choices({"Yamaha C5 (Salamander)", "Steinway B (Iowa)", "Kawai grand (VCSL)",
-                                                         "Knight upright (VCSL)", "Steinway B 1890s (VCSL)"}).group("Tone");
+                                                         "Knight upright (VCSL)", "Steinway B 1890s (VCSL)", "Steinway D (bitKlavier)"}).group("Tone");
     // the kit's arpeggiator and sequencer (features.arp, API.md §4b): a piano's notes end with their
     // dampers, so its notes have no note envelope unless one is chosen
     b.kitDefault("arp.envMode", 0);
@@ -2442,10 +2442,21 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
         }
         centreNext = wSum > 1e-30f ? wOff / wSum : 0.f;
       }
+      // A piano whose layers balance a partial's modes differently (PianoCommon.h, partialEarly): blended one
+      // by one, with the nearer layer's phases, modes that nearly cancel lose their balance halfway between
+      // two layers, and the note drops out (the Steinway D's C6 by 8.6 dB). It plays the nearer layer's modes
+      // whole instead, all moved by one gain to the partial's level between the layers.
+      const bool whole = D.partialEarly != nullptr;
+      float wholeL = 0, wholeR = 0;
+      if (whole) {
+        const auto& E = D.partialEarly[pp];
+        wholeL = 0.01f * (E[l0][0] + (E[l0 + 1][0] - E[l0][0]) * lf - E[layerNear][0]) + shiftL;
+        wholeR = 0.01f * (E[l0][1] + (E[l0 + 1][1] - E[l0][1]) * lf - E[layerNear][1]) + shiftR;
+      }
       for (int j = P.fm; j < P.fm + P.nm; ++j) {
         const auto& ML = D.modeLevels[j];
-        float ml = 0.01f * (ML[l0][0] + (ML[l0 + 1][0] - ML[l0][0]) * lf) + shiftL;
-        float mr = 0.01f * (ML[l0][1] + (ML[l0 + 1][1] - ML[l0][1]) * lf) + shiftR;
+        float ml = whole ? 0.01f * ML[layerNear][0] + wholeL : 0.01f * (ML[l0][0] + (ML[l0 + 1][0] - ML[l0][0]) * lf) + shiftL;
+        float mr = whole ? 0.01f * ML[layerNear][1] + wholeR : 0.01f * (ML[l0][1] + (ML[l0 + 1][1] - ML[l0][1]) * lf) + shiftR;
         if (std::max(ml, mr) < cut) continue;
         float ph0 = D.modePhases[j][layerNear][0] * kPhaseStep;
         float sp = D.modePhases[j][layerNear][1] * kPhaseStep - ph0;

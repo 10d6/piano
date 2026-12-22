@@ -112,6 +112,36 @@ def spectrum_peaks(sig, sr, f0n, keyidx):
     return f0, B, [f[0] for f in found]
 
 
+def top_key_fit(sig, sr, f0n, k, law):
+    """f0 and B of a top key from its fundamental and the piano's own stiffness law. The free fit
+    (spectrum_peaks) has 2-7 partials to go by there, and on the Steinway D its second was an exact
+    double of the fundamental (2 f1: not a string's partial, which sits 20-45 cents higher), so B came
+    out zero; or it found no pair and fell back to nominal pitch, on keys tuned up to 62 cents sharp.
+    law: (key, B there, ln B per semitone), a line through the keys below. The fundamental is the
+    strongest peak within ±80 cents over 0.02-1 s; the third partial, where one stands clear within 25
+    cents of the law's place, sets B."""
+    seg = sig[int(0.02 * sr):int(1.0 * sr)]
+    seg = seg * np.hanning(len(seg))
+    nfft = 1 << 21
+    db = 20 * np.log10(np.abs(np.fft.rfft(seg, nfft)) + 1e-12)
+    freqs = np.fft.rfftfreq(nfft, 1 / sr)
+
+    def peak(f, cents, clear):
+        lo, hi = np.searchsorted(freqs, [f * 2 ** (-cents / 1200), f * 2 ** (cents / 1200)])
+        i = lo + int(np.argmax(db[lo:hi]))
+        return float(freqs[i]) if lo < i < hi - 1 and db[i] - np.median(db[lo:hi]) > clear else None
+    B = law[1] * float(np.exp(law[2] * (k - law[0])))
+    f1 = peak(f0n, 80, 15)
+    if f1 is None:
+        raise SystemExit(f"{note_name(k)}: no fundamental within 80 cents of nominal")
+    f3 = 3 * f1 * np.sqrt((1 + 9 * B) / (1 + B))
+    m = peak(f3, 25, 12) if f3 < FMAX else None
+    if m:
+        r = (m / (3 * f1)) ** 2          # (1 + 9B) / (1 + B)
+        B = float((r - 1) / (9 - r))
+    return f1 / float(np.sqrt(1 + B)), B
+
+
 def refine_partials(sig, sr, f0, partials):
     """Move each partial to its own peak near the stiff-string prediction, where there is a clear
     one. In the treble the prediction can be 10-30 cents off: early in A6's note, its third
@@ -379,6 +409,32 @@ def beat_of(t, resid):
     return f, ptp
 
 
+def steady_levels(partials, layers, sr, f0):
+    """A partial's level comes from one 40 ms window, which a beat can empty (the Steinway D's D#7
+    fundamental read 8 dB low at layer 10 of 16, its recordings rising all the way). Against the
+    partial's band over the first 0.3 s: a layer more than 3 dB lower than its neighbours' offsets
+    from it takes their mean offset. Only on a set that asks for it (whole_layers)."""
+    n = int(0.3 * sr)
+    w = np.hanning(n)[:, None]
+    X = [np.abs(np.fft.rfft(x[:n] * w, axis=0)) ** 2 for x, _ in layers]
+    q = np.fft.rfftfreq(n, 1 / sr)
+    moved = 0
+    for p in partials:
+        h = min(max(0.03 * p["f"], 10), 0.4 * f0)
+        sel = (q > p["f"] - h) & (q < p["f"] + h)
+        band = np.array([10 * np.log10(a[sel].sum(0) + 1e-30) for a in X])
+        lv = np.array(p["levels"])
+        off = lv - band
+        new = lv.copy()
+        for v in range(1, len(lv) - 1):
+            mean = 0.5 * (off[v - 1] + off[v + 1])
+            bad = (off[v] < mean - 3) & (lv[v] > lv.max(0) - 45)
+            new[v][bad] = (band[v] + mean)[bad]
+            moved += int(bad.sum())
+        p["levels"] = new.tolist()
+    return moved
+
+
 def analyze_key(S, k):
     name = note_name(k)
     f0n = 440 * 2 ** ((k - 69) / 12)
@@ -390,6 +446,9 @@ def analyze_key(S, k):
     L = min(len(x) for x, _ in loud)
     mono_loud = sum(x[:L].mean(1) for x, _ in loud)
     f0, B, found = spectrum_peaks(mono_loud, sr, f0n, k)
+    law = getattr(S, "top_b", None)
+    if law and k > law[0]:
+        f0, B = top_key_fit(mono_loud, sr, f0n, k, law)
     cents = 1200 * np.log2(f0 / f0n)
 
     T = float(np.clip(5.0 / f0, 0.012, 0.2))       # envelope window: partials stay apart
@@ -468,6 +527,10 @@ def analyze_key(S, k):
         for i in (1, 0, 2, 1):
             if shapes[i] is None:
                 shapes[i] = next(shapes[j] for j in sorted(range(3), key=lambda j: abs(j - i)) if shapes[j] is not None)
+        # a burst found only at medium strikes is a bad fit, not the string's (the Steinway D's D#7: 17 dB, and
+        # it played 7 dB loud at the layers around it): the soft and loud shapes' mean instead
+        if getattr(S, "whole_layers", False) and shapes[1]["x0"] > 6 and max(shapes[0]["x0"], shapes[2]["x0"]) < -20:
+            shapes[1] = {q: 0.5 * (shapes[0][q] + shapes[2][q]) for q in shapes[1]}
         s1, s2, tk, drop, x0, s0 = (shapes[1][k] for k in ("s1", "s2", "tk", "drop", "x0", "s0"))
         beats = [f for f in fits if f["beat"] > 0]
         beat = float(np.median([f["beat"] for f in beats])) if beats else 0.0
@@ -503,6 +566,8 @@ def analyze_key(S, k):
         p["levels"] = lv            # [layer][mic] dB of the decay line at the strike (the transient adds x0 dB on top)
         p["phases"] = ph            # [layer][mic] phase at the strike (rad), cosine reference
         p["phase"] = float(np.angle(np.mean(np.exp(1j * (np.array(ph)[S.phase_from - 1:, 1] - np.array(ph)[S.phase_from - 1:, 0])))))
+    if getattr(S, "whole_layers", False):
+        steady_levels(result["partials"], layers, sr, f0)
     return result
 
 
@@ -524,6 +589,9 @@ def main():
     data = {"source": S.source, "layers": LAYERS, "velRanges": VEL_RANGES, "keys": []}
     if S.layers != 16:   # measured at fewer layers: tools/make_header.py spreads them over the engine's 16
         data["virtual"] = list(S.virtual)
+    if getattr(S, "whole_layers", False):
+        data["whole_layers"] = True        # between layers, the nearer one's modes whole (make_header.py)
+    if not S.own_mech:
         data["mech_from"] = "salamander"   # no release, pedal or damper recordings of its own
     for k in keys:
         r = analyze_key(S, k)
