@@ -238,7 +238,7 @@ def attack_gain(k, p, v):
     return adj[v][b]
 
 
-def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None, measured=None):
+def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None, measured=None, base=None):
     """A partial's modes (tools/analyze_modes.py) as the engine plays them. Returns the first mode's
     index, the count, the characteristic decay and the partial's dev (cents).
 
@@ -247,12 +247,20 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None, measured=None
     - The engine's t = 0 is the swell's start, `delay` into the recording: each mode is advanced
       to it (its phase turns, its level falls).
     - Layers where the partial was too weak to fit take their nearest fitted layer's modes, moved
-      by the difference in the partial's measured level (analyze.py's levels)."""
+      by the difference in the partial's measured level (analyze.py's levels).
+
+    base: for a microphone position of a piano (analyze_position.py), that piano's key and partial, which
+    decide what the two share: the modes' centre, and which partials have the extra mode below."""
     ms = p["modes"]
     fitted = p.get("fit_layers") or [v for v in range(len(lv)) if ms[0]["levels"][v][0] > -190]
     # energy of each mode at a medium strike (power over its decay)
     vref = min(fitted, key=lambda v: abs(v - 9))
     en = [sum(10 ** (m["levels"][vref][c] / 10) for c in (0, 1)) / max(-m["decay"], 0.05) for m in ms]
+    if base:
+        bms = base[1]["modes"]
+        bfit = base[1].get("fit_layers") or list(range(len(lv)))
+        bref = min(bfit, key=lambda v: abs(v - 9))
+        en = [sum(10 ** (m["levels"][bref][c] / 10) for c in (0, 1)) / max(-m["decay"], 0.05) for m in bms]
     tot = sum(en) or 1.0
     mean_df = sum(e * m["df"] for e, m in zip(en, ms)) / tot
     dch = -math.exp(sum(e * math.log(max(-m["decay"], 0.05)) for e, m in zip(en, ms)) / tot)
@@ -279,9 +287,9 @@ def emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k=None, measured=None
     # the strike's correction (calibrate_attack.py): one more mode, on the strongest one's
     # frequency and in its phase (or against it, to take away), fading at 100 dB/s, sized so
     # the partial's power at 25 ms changes by the correction
-    if k is not None and k.get("attack_adjust"):
+    if k is not None and (k.get("attack_adjust") or base):
         gains = [attack_gain(k, p, v) for v in range(len(lv))]
-        if any(abs(g) > 0.05 for g in gains):
+        if any(abs(g) > 0.05 for g in ([attack_gain(base[0], base[1], v) for v in range(len(lv))] if base else gains)):
             strong = max(range(len(ms)), key=lambda i: en[i])
             m = ms[strong]
             lev, ph = [], []
@@ -431,13 +439,19 @@ def spread_piano(d, virtual):
 
 NAMES = {"salamander": "Yamaha C5 (Salamander)", "iowa": "Steinway B (Iowa)", "kawai": "Kawai grand (VCSL)",
          "knight": "Knight upright (VCSL)", "steinway": "Steinway B 1890s (VCSL)",
-         "steinwayd": "Steinway D (bitKlavier)"}   # display names of pianos whose JSON has no "name"
+         "steinwayd": "Steinway D (bitKlavier)", "steinwaydharp": "Steinway D (bitKlavier), harp",
+         "steinwaydstage": "Steinway D (bitKlavier), stage lid", "steinwaydhouse": "Steinway D (bitKlavier), house"}   # display names of pianos whose JSON has no "name"
 PIANO = None    # the piano's name in file and namespace names: its JSON's, without .json
+
+
+BASE = None     # a microphone position's piano (the JSON's "base"): what it doesn't have is that piano's
 
 
 def sibling(name):
     """<dir>/<piano>_<name>: a measurement next to the piano's main JSON."""
     import os
+    if BASE and name in ("onset.json", "hammer.json", "point.json"):   # the strings' and the hammer's, not the microphones'
+        return os.path.join(os.path.dirname(sys.argv[1]), f"{BASE}_{name}")
     return os.path.join(os.path.dirname(sys.argv[1]), f"{PIANO}_{name}")
 
 
@@ -446,11 +460,33 @@ def data_header(piano):
     return "PianoData.h" if piano == "salamander" else piano.capitalize() + "Data.h"
 
 
+SHARED = ("kLayerVel keys kPartials partials kModes modes onsetMs hammerFc strikeX strikeEps strikeLift surfF12 surfGamma "
+          "surfKeySlope surfGammaSlope surfRigidHz surfMassHz surfMassSlope").split()
+
+
+class Shared:
+    """The data header's file, for a microphone position: leaves out the tables its piano has (SHARED)."""
+
+    def __init__(self, f):
+        self.f = f
+
+    def write(self, text):
+        import re
+        if not re.match(r"constexpr (?:unsigned char|float|int|Key|Partial|Mode) (?:%s)\b" % "|".join(SHARED), text):
+            self.f.write(text)
+
+    def close(self):
+        self.f.close()
+
+
 def main():
-    global PIANO
+    global PIANO, BASE
     import os
     PIANO = os.path.splitext(os.path.basename(sys.argv[1]))[0]
     d = json.load(open(sys.argv[1]))
+    BASE = d.get("base")
+    base_d = json.load(open(os.path.join(os.path.dirname(sys.argv[1]), f"{BASE}.json"))) if BASE else None
+    base_keys = {k["key"]: k for k in base_d["keys"]} if BASE else {}
     virtual = d.get("virtual")       # measured at fewer layers than the engine's 16: their places
     if virtual:
         spread_piano(d, virtual)
@@ -465,6 +501,8 @@ def main():
     level_db = d.get("level_db", 0.0)   # the piano's level against the Salamander's (tools/level_piano.py)
     assert n_layers == 16, "PianoCommon.h stores 16 layers"
     out = open(sys.argv[2], "w")
+    if BASE:
+        out = Shared(out)
     keys = d["keys"]
     repair(keys)
 
@@ -497,9 +535,13 @@ def main():
         first = len(rows_p)
         for p in sorted(k["partials"], key=lambda p: p["n"]):
             lv = [list(a) for a in p["levels"]]
+            bk = base_keys.get(k["key"])
+            bp = next(x for x in bk["partials"] if x["n"] == p["n"]) if bk else None
             if k.get("plain_db") and not p.get("modes"):   # tools/calibrate_plain.py
                 lv = [[x + k["plain_db"] for x in a] for a in lv]
-            if max(max(a) for a in lv) < -96:
+            if bp:   # the piano's own tables decide which partials there are
+                p["phase"] = bp["phase"]
+            if max(max(a) for a in (bp["levels"] if bp else lv)) < -96 - (bk.get("plain_db", 0.0) if bp and not bp.get("modes") else 0.0):
                 continue                       # never above the noise
             drop = min(0.0, max(-60.0, p["drop"]))
             # The beat's depth is measured as one sinusoid at the strongest beat rate; a real unison's
@@ -517,7 +559,7 @@ def main():
             dl = onset_by_key.get(k["key"], {}).get("delay", [0.0] * len(lv))
             fm, nm, dch = len(rows_m), 0, 0.0
             if p.get("modes") and not k.get("modes_off") and not NO_MODES:
-                fm, nm, dch, dev = emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k, virtual)
+                fm, nm, dch, dev = emit_modes(p, lv, dl, f_eng, rows_m, rows_ml, rows_mp, k, virtual, (bk, bp) if bp else None)
             # a wide cluster (the treble's unisons: at least 15 % of the power off the main component,
             # spread over 6 Hz or more) is played as its components; narrower ones keep the beat model
             cl = p.get("cluster")
@@ -554,7 +596,16 @@ def main():
 
     out.write("// Generated by tools/make_header.py from measurements of the\n")
     out.write(f"// {d['source']}.\n// Do not edit by hand.\n#pragma once\n\n#include \"PianoCommon.h\"\n\n")
+    if BASE:
+        # the strings and the hammer are the piano's: its tables, checked to be the same row by row
+        have = open(os.path.join(os.path.dirname(sys.argv[2]), data_header(BASE))).read()
+        for what, rows in (("partials", rows_p), ("modes", rows_m)):
+            assert "{\n" + ",\n".join(rows) + "\n}" in have, f"{what} differ from {BASE}'s: make its header first"
+        out.write(f"#include \"{data_header(BASE)}\"\n\n")
     out.write(f"namespace piano_data {{\nnamespace {PIANO} {{\n\n")
+    if BASE:
+        out.write("// a microphone position: the strings, the hammer and the keys are the piano's own\n")
+        out.write("".join(f"using {BASE}::{t};\n" for t in SHARED) + "\n")
     out.write(f"static_assert(kKeys == {len(keys)} && kLayers == {d['layers']}, \"PianoCommon.h's shapes\");\n")
     out.write("// MIDI velocity at the middle of each recorded layer\n")
     out.write("constexpr float kLayerVel[kLayers] = {" + ", ".join("%.1ff" % c for c in centers) + "};\n\n")
@@ -825,9 +876,21 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
         for w in (z["levels"] if have else [np.full((16, 2, 2), -150.0)]):
             rows.append("  {" + ", ".join("{" + ", ".join("{%d, %d}" % tuple(round(v * 100) for v in m) for m in lay) + "}" for lay in w) + "}")
         o.write("constexpr short strikeLevels[kStrikes][16][2][2] = {\n" + ",\n".join(rows) + "\n};\n")
-        o.write("constexpr short strikeData[kStrikes][2][kStrikeLen] = {\n")
-        for d in (z["data"] if have else [np.zeros((2, 1), np.int16)]):
-            o.write("  {" + ", ".join("{" + ",".join(str(int(v)) for v in ch) + "}" for ch in d) + "},\n")
+        if BASE:   # a microphone position: at 8 bits, each block of 32 samples on its own scale (Instrument::strikePacked)
+            assert L % 32 == 0
+            blocks = z["data"].astype(float).reshape(n, 2, L // 32, 32)
+            peak = np.minimum(np.maximum(np.abs(blocks).max(3), 1), 32767)
+            packed = np.clip(np.round(blocks / peak[..., None] * 127), -127, 127).astype(int).reshape(n, 2, L)
+            o.write("constexpr short strikePeak[kStrikes][2][kStrikeLen / kStrikeBlock] = {\n")
+            for d in peak.astype(int):
+                o.write("  {" + ", ".join("{" + ",".join(map(str, ch)) + "}" for ch in d) + "},\n")
+            o.write("};\nconstexpr signed char strikePacked[kStrikes][2][kStrikeLen] = {\n")
+            for d in packed:
+                o.write("  {" + ", ".join("{" + ",".join(map(str, ch)) + "}" for ch in d) + "},\n")
+        else:
+            o.write("constexpr short strikeData[kStrikes][2][kStrikeLen] = {\n")
+            for d in (z["data"] if have else [np.zeros((2, 1), np.int16)]):
+                o.write("  {" + ", ".join("{" + ",".join(str(int(v)) for v in ch) + "}" for ch in d) + "},\n")
         o.write("};\n\n")
         m = f"{mech_from}::" if mech_from else ""
         o.write(f"// the {name}, as the engine reads it (src/Instruments.h)\n")
@@ -840,10 +903,10 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
                 f"  &{m}releaseEnv[0][0], {m}releaseLevels, &{m}pedalDownEnv[0][0], {m}pedalDownLevels, &{m}pedalUpEnv[0][0], {m}pedalUpLevels,\n"
                 f"  {m}pedalRing, {m}damperDelayMs, {m}damperDepth, {m}damperRing,\n"
                 "  kStrikeRate, kStrikes, kStrikeLen, strikeIndex, strikeScale, strikeStart, strikeFc, strikeShelf, strikeGain,\n"
-                "  strikeLevels, &strikeData[0][0][0],\n"
+                f"  strikeLevels, {'nullptr' if BASE else '&strikeData[0][0][0]'},\n"
                 + (f"  damperFall, damperDelayLoud, damperFallLoud, {{kDamperLayers[0], kDamperLayers[1]}},\n" if fall else
                    "  nullptr, nullptr, nullptr, {0, 15},\n" if whole else "") +
-                ("  partialEarly,\n" if whole else "") +
+                ("  partialEarly,\n" if whole else "") + ("  &strikePacked[0][0][0], &strikePeak[0][0][0],\n" if BASE else "") +
                 "};\n\n")
         o.write(f"}}  // namespace {PIANO}\n}}  // namespace piano_data\n")
 

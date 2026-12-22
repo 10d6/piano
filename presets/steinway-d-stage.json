@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Steinway D Stage Lid", "params": {"tone.piano": 5, "mic.position": 2, "space.type": 2, "space.room": 14, "space.predelay": 10, "space.lowcut": 90} }

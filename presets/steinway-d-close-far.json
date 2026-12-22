@@ -1,0 +1,1 @@
+{ "synthkit": 1, "synth": "piano", "patchVersion": 2, "name": "Steinway D Close and Far", "params": {"tone.piano": 5, "mic.position": 1, "mic.second": 3, "mic.blend": 40, "space.type": 2, "space.room": 10, "space.predelay": 10, "space.lowcut": 90} }

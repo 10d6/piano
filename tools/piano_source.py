@@ -11,12 +11,15 @@ them over the 16: each measured layer sits at its virtual layer (S.virtual), bet
 levels are interpolated, beyond them held (docs/MODEL.md, Other pianos).
 """
 import csv
+import json
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
+# further microphone positions of one of them (Mic Position, mic.position; tools/analyze_position.py)
+POSITIONS = {"steinwaydharp": ("steinwayd", 1), "steinwaydstage": ("steinwayd", 2), "steinwaydhouse": ("steinwayd", 3)}
 # the pianos in the engine's order (the Piano choice, tone.piano; src/Instruments.h)
 PIANOS = ["salamander", "iowa", "kawai", "knight", "steinway", "steinwayd"]
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -102,6 +105,31 @@ class SteinwayD(Salamander):
         x, sr = sf.read(self.path(key, layer), dtype="float64", always_2d=True)
         assert sr == 44100
         return trim(resample_poly(x, 160, 147, axis=0), RATE), RATE
+
+
+class SteinwayDPosition(SteinwayD):
+    """The same strikes through another of the bitKlavier Grand's mic pairs (tools/analyze_position.py),
+    brought onto the lip pair's time and level: each file was trimmed to its own attack and balanced by
+    hand, so tools/<name>_align.json (written by analyze_position.py) holds a shift and a gain for each."""
+    PAIRS = {"HarpOmni": ("steinwaydharp", "harp omni pair"), "StageLidORTF": ("steinwaydstage", "stage lid ORTF pair"),
+             "HouseORTF": ("steinwaydhouse", "house ORTF pair")}
+    base = "steinwayd"
+
+    def __init__(self, root, pair):
+        super().__init__(root)
+        self.name, what = self.PAIRS[pair]
+        self.source = SteinwayD.source.replace("lip cardioid pair", what)
+        f = Path(__file__).resolve().parent / f"{self.name}_align.json"
+        self.align = json.loads(f.read_text()) if f.exists() else {}
+
+    def load(self, key, layer):
+        x, sr = super().load(key, layer)
+        shift, gain = self.align.get(str(key), [[0, 0.0]] * 16)[layer - 1]
+        if shift > 0:                     # samples to move the recording earlier (or later: silence before it)
+            x = x[shift:]
+        elif shift < 0:
+            x = np.concatenate([np.zeros((-shift, x.shape[1])), x])
+        return x * 10 ** (-gain / 20), sr
 
 
 class Audited:
@@ -332,8 +360,11 @@ def open_source(path):
     Grand's LipCardioid package (A0v1.wav ...)."""
     p = Path(path)
     if (p / "A0v1.wav").exists() or any(p.glob("*/A0v1.wav")):
+        for pair in SteinwayDPosition.PAIRS:
+            if pair in str(p.resolve()):
+                return SteinwayDPosition(p, pair)
         if "LipCardioid" not in str(p.resolve()):
-            raise SystemExit(f"{path}: the engine's Steinway D is measured from the LipCardioid package")
+            raise SystemExit(f"{path}: not one of the engine's mic positions (LipCardioid, {', '.join(SteinwayDPosition.PAIRS)})")
         return SteinwayD(p)
     if (p / "Samples").is_dir():
         return Salamander(p)

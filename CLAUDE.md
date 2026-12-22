@@ -120,7 +120,7 @@ updates the numbers it changes, in the one place they live.
   Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
   synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~2.5 MB to the
-  page (18.0 MB with six).
+  page, each further microphone position 1.8 MB (23.5 MB with six pianos and three positions).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -157,8 +157,13 @@ updates the numbers it changes, in the one place they live.
     with the other; taking the nearer set whole cured the dropouts but jumped halfway. After adding a piano, sweep every velocity (`tools/measure/sweep.py`), not only the
     layers' own: the distance and `compare.py` render only those. Its top keys' pitch needed the
     fundamental and the stiffness line (`top_b`); its key releases' level is lost.
-  - Virtual mics: the owner chose the lip pair as the Steinway D's default; other positions of the same
-    strikes come next (plan: instrument-research, `docs/piano/piano_mic_positions.md`).
+  - Microphone positions (`mic.*`; MODEL.md, Microphone positions): Lip (default), Harp, Stage Lid, House, all recorded.
+    A position shares the lip's partials and modes and has its own gains: change the lip's tables and every position
+    is measured again (`make_header.py` refuses otherwise). Lessons: check blends with `sweep.py --params` as well as
+    each position (a phase relation that wandered between layers made blends drop out by 10 dB while each
+    position alone was right); a median over layers hid single layers gone wild (140 dB), so check per layer.
+    Not the free strings: they already carry the position's tone. Next, if the owner wants it: modelled placement for the
+    other grands, labelled as modelled (plan: instrument-research, `docs/piano/piano_mic_positions.md`).
 
 ## The engine, part by part: rules and lessons
 
