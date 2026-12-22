@@ -274,7 +274,7 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
 - **Level.** As loud by ear as the Salamander's layer 16: `levelDb` 8.27 dB (`level_piano.py`, each
   key against the Salamander's nearest measured key). Its dynamics are the widest of the six:
   rendered, it is as loud as the Salamander from velocity 100 up (median within 0.6 dB-equivalent),
-  1.3 dB quieter at 70 and 6.7 dB quieter at 40.
+  1.2 dB quieter at 70 and 5.7 dB quieter at 40 (15 keys).
 - **Its own key release** (`tools/analyze_releases.py` → `kawai_mech.json`, `kawai_dampers.json`):
   VCSL recorded 79 releases (v2-v4, A0-D♯6), each starting at key-up with the string still ringing,
   on the same chain as the notes, so the noise's level against the notes and the dampers' depth below
@@ -282,7 +282,7 @@ layers, v1-v4, at their natural levels (about 34 dB from v1 to v4), 44.1 kHz ste
   the Salamander's pedal (not recorded) and its hammer surface.
 
 How close it is (`perceptual.py --sal <kawai>`, 30 keys × 4 layers, engine layers 4, 8, 12, 15):
-median **18.1 %** (bass 13.1, middle 14.4, C6 up 32.0; v1 25.0, v2 20.6, v3 16.2, v4 15.0), against 21.1 % before
+median **18.0 %** (bass 13.1, middle 14.4, C6 up 32.2; v1 25.1, v2 20.6, v3 16.2, v4 14.9), against 21.1 % before
 calibrating the noise and attack and recording the strike. The
 weakest: the treble's soft takes (E5-C8 at v1-v2, 40-230 %), short and near-silent in the sustain
 window, and the middle keys' sustain (C4, E4, A♯4: 20-60 %), where the per-layer description's beats
@@ -322,7 +322,7 @@ notes are one release take per key and pedal-down and pedal-up takes.
   engine's free strings do (`freestrings.py`: 64 dB weak, against 38 on the Kawai).
 
 How close it is (`perceptual.py --sal <knight>`, 30 keys × 2 layers, engine layers 4 and 15): median
-**9.7 %** (bass 8.8, middle 8.0, C6 up 17.4; v1 11.6, v2 8.0), the closest of the other pianos.
+**9.8 %** (bass 8.9, middle 8.0, C6 up 17.3; v1 11.6, v2 8.0), the closest of the other pianos.
 The weakest: the top keys at v1 (G7, A7, C8: 34-40 %). The docs/TESTING.md table has the rest.
 
 ### The Steinway B 1890s (VCSL)
@@ -362,7 +362,7 @@ the takes without the pedal (`NoSus/`) are used (`piano_source.SteinwayVCSL`; au
 - **Borrowed:** the Salamander's pedal noises and hammer surface.
 
 How close it is (`perceptual.py --sal <steinway>`, 30 keys × 3 layers, engine layers 4, 10, 15):
-median **11.5 %** (bass 9.6, middle 9.2, C6 up 23.1; v2 13.6, v3 11.0, v4 10.9). The weakest: the top
+median **11.4 %** (bass 9.6, middle 9.1, C6 up 23.1; v2 13.5, v3 10.9, v4 10.9). The weakest: the top
 keys at v2 (A♭7 71 %, D7 43 %, F♯7 37 %). The docs/TESTING.md table has the rest.
 
 ### The Steinway D (bitKlavier)
@@ -393,7 +393,8 @@ of the recordings and the plan). `piano_source.SteinwayD`; `tools/fetch_bitklavi
   moved by one gain per mic to the partial's level between the layers: its power over the first 0.3 s, as the
   modes add up (`make_header.early_levels`). At a layer itself nothing changes. Pulling each layer's modes
   towards shared proportions instead was tried and dropped: the strikes really differ, and what steadied the
-  steps moved the layers. The other pianos have no such table and play as before.
+  steps moved the layers. The pianos measured at fewer layers have the table too (How a piano with fewer layers
+  is stored); the Salamander, whose layers agree, doesn't and plays as before.
 - **Two measurements guarded** on the same set: a level read in a beat's trough (one layer more than 3 dB under
   its neighbours, against the partial's band over 0.3 s) takes theirs (`steady_levels`), and a burst found only
   at medium strikes is dropped (D♯7's, 17 dB: it played 7 dB loud there).
@@ -430,10 +431,18 @@ noise's and the body's band levels and the strike's shelf and gains are interpol
 (the hammer's corner in log frequency), phases come from the nearer one, and below pp and above ff
 the end layer holds. So between the dynamics the tone changes smoothly, and the softest and loudest
 notes are as recorded: no softer or louder strike than pp and ff is made up (below pp the velocity
-map's own 6 dB takes the level down, as on the Salamander below its softest layer). Modes were first
-taken whole from the nearer measured layer, as for a layer a fit leaves out; but their mix then
-jumped halfway between two (C3's loudness fell 1 dB from velocity 80 to 90): their levels are
-interpolated like the partial's.
+map's own 6 dB takes the level down, as on the Salamander below its softest layer). The modes are the
+exception (`make_header.morph`). Taken whole from the nearer measured layer, their mix jumps halfway
+between two; blended one by one, in dB with the nearer one's phases, modes that nearly cancel lose their
+balance and the note drops out, though every recording rises steadily: the Kawai's A1 by 14 dB near
+velocity 40, and 60 keys over the four pianos by more than 1.5 dB. So a partial's modes are blended as
+complex amplitudes: both layers' sets at one loudness, the louder one's turned by the one angle that brings
+its first 0.3 s nearest the softer's (the turn undone evenly on the way, so each measured layer keeps its
+own phases), and the mix moved per mic onto the line, in dB, between the two layers' levels over the first
+0.3 s. The measured layers play as before; between the 16, the engine takes the nearer one's modes whole at
+the level between (`partialEarly`: The Steinway D, above). `tools/measure/sweep.py` checks it: no key falls
+now. The Kawai's A6 fell for another reason, a burst fitted at its middle layers only: dropped, as the
+Steinway D's D♯7's was (`guard_bursts`).
 
 The measurement tools number layers as the engine does (1-16). A piano with fewer answers for each
 with the measured layer nearest it, recording and render alike (`common.measured`), so every script
