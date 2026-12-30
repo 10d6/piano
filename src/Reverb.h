@@ -11,6 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#ifdef REVERB_MEASURE
+#include <cstdio>
+#endif
 #include <cstring>
 #include <memory>
 #ifndef __wasi__
@@ -46,6 +49,26 @@ inline constexpr SpaceDef kSpaces[] = {
     {"Plate", {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, 0, 0.012f, 0, 2.4f, 0.85f, 3.4f, -10, 0.3f},
 };
 inline constexpr int kNumSpaces = static_cast<int>(sizeof(kSpaces) / sizeof(kSpaces[0]));
+
+// The tails' measured energy (Reverb::shared) at the usual rates, kept so a start doesn't spend its time
+// measuring the same five again. It holds only for the numbers beside it: a space whose rt, hfRatio or mfp
+// moves, or another rate, is measured as before. -DREVERB_MEASURE measures all and prints these lines.
+struct TailEnergy {
+  float sr, rt, hfRatio, mfp;
+  double energy;
+};
+inline constexpr TailEnergy kTailEnergy[] = {
+    {44100.0f, 0.600000024f, 0.600000024f, 2.9000001f, 0x1.d13415e9b8f3dp-6},   // Room
+    {44100.0f, 1.29999995f, 0.550000012f, 4.69999981f, 0x1.275ee632dddd6p-5},   // Chamber
+    {44100.0f, 2.20000005f, 0.5f, 13.f, 0x1.8122f2f724b8cp-6},   // Hall
+    {44100.0f, 5.f, 0.400000006f, 24.f, 0x1.b8783d1b3c515p-6},   // Cathedral
+    {44100.0f, 2.4000001f, 0.850000024f, 3.4000001f, 0x1.762e6f84b16d2p-4},   // Plate
+    {48000.0f, 0.600000024f, 0.600000024f, 2.9000001f, 0x1.ad7cce929d731p-6},   // Room
+    {48000.0f, 1.29999995f, 0.550000012f, 4.69999981f, 0x1.0ee38c700b757p-5},   // Chamber
+    {48000.0f, 2.20000005f, 0.5f, 13.f, 0x1.5f38c7e0e2fd8p-6},   // Hall
+    {48000.0f, 5.f, 0.400000006f, 24.f, 0x1.92b2d278a4c1fp-6},   // Cathedral
+    {48000.0f, 2.4000001f, 0.850000024f, 3.4000001f, 0x1.5b37b3fb546e2p-4},   // Plate
+};
 
 // The tail: 16 delay lines through a Hadamard matrix, each with a two-band loss (a first-order
 // split at 2 kHz) set from the RT60s, four of them slowly modulated (±0.3 ms) so it doesn't ring.
@@ -87,6 +110,20 @@ class Fdn {
       lp[i] = 0;
     }
     pos = 0;
+  }
+
+  // the modulation as n samples of process leave it
+  void turnModulation(int n) {
+    using piano_simd::F4;
+    F4 re = piano_simd::load(modRe), im = piano_simd::load(modIm);
+    const F4 c = piano_simd::load(modC), s = piano_simd::load(modS);
+    for (int i = 0; i < n; ++i) {
+      const F4 r = re * c - im * s;
+      im = re * s + im * c;
+      re = r;
+    }
+    piano_simd::store(modRe, re);
+    piano_simd::store(modIm, im);
   }
 
   // Per block: the RT60s (s) below and above 2 kHz, the size (×), and the block's length.
@@ -327,7 +364,16 @@ class Reverb {
       double et = 0;
       int n = static_cast<int>(d.rt * 1.5f * sr);
       float zl = 0, zr = 0;
-      for (int i = 0; i < n; ++i) {
+      bool known = false;
+#ifndef REVERB_MEASURE
+      for (const TailEnergy& t : kTailEnergy)
+        if (t.sr == sr && t.rt == d.rt && t.hfRatio == d.hfRatio && t.mfp == d.mfp) {
+          et = t.energy;
+          known = true;
+        }
+#endif
+      if (known) late.turnModulation(n);
+      for (int i = 0; i < n && !known; ++i) {
         float a = i == 0 ? 1.f : 0.f, ol, orr;
         late.process(a, a, ol, orr);
         zl = zl * wc + (1 - wc) * ol;
@@ -335,6 +381,10 @@ class Reverb {
         et += 0.5 * (zl * zl + zr * zr);
       }
       late.clear();
+#ifdef REVERB_MEASURE
+      std::printf("    {%.1ff, %.9gf, %.9gf, %.9gf, %a},   // %s\n", static_cast<double>(sr), static_cast<double>(d.rt),
+                  static_cast<double>(d.hfRatio), static_cast<double>(d.mfp), et, d.name);
+#endif
       // every space the same energy for an impulse (early + tail = 1), split by erDb
       double erShare = std::pow(10.0, d.erDb / 10.0), total = (1.0 + erShare) * std::pow(10.0, -d.trimDb / 10.0);
       sh->lateGain[k] = static_cast<float>(std::sqrt(1.0 / total / std::max(et, 1e-12)));

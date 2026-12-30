@@ -119,8 +119,8 @@ updates the numbers it changes, in the one place they live.
   Iowa Steinway B, VCSL's Kawai grand, Knight upright and 1890s Steinway B, and the bitKlavier
   Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
-  synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~2.5 MB to the
-  page, each further microphone position 1.8 MB (23.7 MB with six pianos, three positions and the modelled ones).
+  synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~1.6 MB to the
+  page, each further microphone position 1.4 MB (16.2 MB with six pianos, three positions and the modelled ones).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -268,6 +268,10 @@ Descriptions and numbers are in docs/MODEL.md under each part's name.
 - **Velocity**: `Piano::velocityMap` is the one place velocity becomes tone layer and level; the
   strike and the page's graph (`ui/custom.js`, messages `vel.query` / `vel.point` / `vel.note`)
   both use it.
+- **Memory** (MODEL.md, Memory and size): the voices' components live in `ComponentPool`; call `room(n)` before adding
+  any, and don't keep a pointer into `re`, `im`… across it (the block may move). Nothing big goes in
+  `PianoVoice`: there are 2 048 of them. The strikes are packed (`tools/strike_code.py`): `strikeData` is empty until
+  `prepare`. Lesson: the test suite passed with a pool that ran out under all 88 keys at once: check extremes.
 - **Voices**: one per key; voices read parameters only in `render`, so the strike happens at the
   start of the first render after `start` (`pending`). A restrike hands the old vibration over to
   the new (it fades three times as fast as the new strike swells), so fast repeats can't cancel.

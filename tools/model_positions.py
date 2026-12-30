@@ -33,6 +33,9 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # (python3 -I leaves the script's folder out)
+import strike_code
+
 SRC = Path(__file__).resolve().parent.parent / "src"
 GRANDS = {"salamander": "Piano", "iowa": "Iowa", "kawai": "Kawai", "steinway": "Steinway"}
 REF, PLACES = "Steinwaydharp", {"lip": "Steinwayd", "stage": "Steinwaydstage", "house": "Steinwaydhouse"}
@@ -87,10 +90,9 @@ class Piano:
         self.side = self.level[:, 0] - self.level[:, 1]
         c = np.einsum("pvt,pvt->pv", self.amp[:, :, 1], self.amp[:, :, 0].conj()) / np.sqrt(P[:, :, 0] * P[:, :, 1] + 1e-40) / len(T)
         self.turn = np.angle(c[:, LOUD].sum(1))            # the right mic's phase against the left's
-        strike = re.search(r"strike(Packed|Data)\[", own).group(1)
-        d = numbers(body_of(own, "strike" + strike))
-        if strike == "Packed":
-            d = d.reshape(-1, 2, 450, 32) * numbers(body_of(own, "strikePeak")).reshape(-1, 2, 450, 1) / 127
+        d, peak = strike_code.read(own)
+        if peak is not None:
+            d = d.reshape(-1, 2, 450, 32) * peak.reshape(-1, 2, 450, 1) / 127
         self.strike = d.reshape(-1, 2, 14400) * self.strikeScale[:, None, None]
 
     def partials(self):
