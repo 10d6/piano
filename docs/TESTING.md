@@ -162,6 +162,7 @@ and keep the bass from getting further from its recordings on the distance alone
 | `echo-restrike.json` | Restrike 100 % with an echo 24 dB down on a ringing C3: the ringing note keeps its level through the echo (above −40 dB just after it; the kit's level for the echo once took it down 14 dB) |
 | `zone-quiet.json` | a multi with one zone at −40 dB: the chord 40 dB under its usual level held, just after release and 0.3 s on (the body's ring and the release noise take a note's level) |
 | `counter-voice.json`, `counter-bass.json`, `counter-melody.json` | the three counter multis: a tune in C major (a bass line for Counter Melody), sounds within 50 ms, silent at the end, limiter under 1 dB |
+| `scale-bayati.json`, `scale-19.json` | the kit's scales: Bayati on D with the pedal, and 19 equal steps over the keyboard: sounds at once, silent after release |
 | `multi-linked.json` | a split of *Init* and *Felt Mute* with Strike Point 40 %, Sustain 30 % and Unison 250 % linked, the second voice's Unison unlinked: byte for byte the render with those values written in the patches |
 | `prepared-measured.json` | *Measured Preparation* (bolts to 190 %, wedges, free strings, Sustain maps): a run over 22 of its keys from D2 to D#7, then five held under the pedal: sounds within 20 ms, limiter under 1 dB |
 | `sostenuto.json` | a key caught by the sostenuto (CC 66) rings on through a staccato chord after its key comes up (above −55 dB at 2.5 s), and stops once it lifts (under −75 dB at 3.6 s) |
@@ -438,6 +439,8 @@ Also:
   7-9 % from Edge 25 %: no control of its own. Wear 100 % is 5-19 % (C2-C5; most at C4).
   `--uneven` plays each key from C3 to C5 at Uneven 100 %: 8 % (median; 0-22 %), neighbours 8 %
   apart.
+- `scales.py`: does the piano follow the kit's scales, its free strings too? Bayati must match the same tuning
+  drawn in Key Maps (the same samples), and a key in 19 equal steps the key of its pitch (−39 to −48; limit −30).
 - `panel.cjs`: plays the page in Chromium. The velocity graph must fill in, pressing it at its
   left, middle and right strikes velocity 19, 64 and 121 (as the engine reports them), and
   nothing reaches the console. It also prints the velocity a click near a key's top, middle and
@@ -516,9 +519,9 @@ reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp
 when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
 worst case no slower than main's on the same machine.
 
-**The page's size and memory** (MODEL.md, Memory and size). 16.2 MB with six pianos and the Steinway D's three further
+**The page's size and memory** (MODEL.md, Memory and size). 16.6 MB with six pianos and the Steinway D's three further
 microphone positions: each piano adds about 1.6 MB, each position 1.4. Before the recorded strikes were packed it was
-23.7 MB. The engine takes 105 MB in the browser. After a change to voices, strikes or anything allocated in `prepare`,
+23.7 MB. The engine takes 64 MB in the browser with one part. After a change to voices, strikes or anything allocated in `prepare`,
 check both: the module's size, and `memory.buffer.byteLength` after `sk_prepare`. Loading pianos on demand is
 worth considering before adding more.
 

@@ -1,7 +1,7 @@
 # Piano
 
 A modelled piano built on [synthkit](https://github.com/10d6/synthkit). It
-runs in the browser (one ~16 MB HTML file) and as a VST3 / AU plugin. It plays six measured
+runs in the browser (one ~17 MB HTML file) and as a VST3 / AU plugin. It plays six measured
 pianos, chosen with **Piano** (Tone): the Salamander's Yamaha C5 (the default, described below),
 the University of Iowa's Steinway B, VCSL's Kawai grand, VCSL's Knight upright, VCSL's 1890s
 Steinway B and Princeton's bitKlavier Grand, a Steinway D (**Other pianos**, below).

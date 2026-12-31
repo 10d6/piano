@@ -1,0 +1,117 @@
+{
+ "patch": {
+  "synthkit": 1,
+  "synth": "piano",
+  "patchVersion": 2,
+  "name": "scale-bayati",
+  "params": {
+   "space.room": 0
+  },
+  "custom": {
+   "sk.scale": {
+    "slots": [
+     {
+      "root": 2,
+      "scale": "Bayati"
+     }
+    ]
+   }
+  }
+ },
+ "length": 5,
+ "events": [
+  {
+   "t": 0,
+   "cc": 64,
+   "value": 127
+  },
+  {
+   "t": 0.0,
+   "on": 50,
+   "vel": 90
+  },
+  {
+   "t": 0.25,
+   "on": 57,
+   "vel": 90
+  },
+  {
+   "t": 0.4,
+   "off": 50
+  },
+  {
+   "t": 0.5,
+   "on": 62,
+   "vel": 90
+  },
+  {
+   "t": 0.65,
+   "off": 57
+  },
+  {
+   "t": 0.75,
+   "on": 64,
+   "vel": 90
+  },
+  {
+   "t": 0.9,
+   "off": 62
+  },
+  {
+   "t": 1.0,
+   "on": 65,
+   "vel": 90
+  },
+  {
+   "t": 1.15,
+   "off": 64
+  },
+  {
+   "t": 1.25,
+   "on": 67,
+   "vel": 90
+  },
+  {
+   "t": 1.4,
+   "off": 65
+  },
+  {
+   "t": 1.5,
+   "on": 69,
+   "vel": 90
+  },
+  {
+   "t": 1.65,
+   "off": 67
+  },
+  {
+   "t": 1.75,
+   "on": 64,
+   "vel": 90
+  },
+  {
+   "t": 1.9,
+   "off": 69
+  },
+  {
+   "t": 2.15,
+   "off": 64
+  },
+  {
+   "t": 2.4,
+   "cc": 64,
+   "value": 0
+  }
+ ],
+ "expect": {
+  "soundBy": 0.02,
+  "silentAfter": 4.5,
+  "limiterBelow": 1,
+  "levelAt": [
+   {
+    "t": 2.2,
+    "above": -48
+   }
+  ]
+ }
+}

@@ -1033,9 +1033,17 @@ start at their event's sample. **Key & Pedal** scales them.
 
 Every string's lower partials (up to the 16th, below 4 kHz) form a bank of
 about 850 resonators. Each is at the frequency the voices play (B, stretch,
-`dev`, and concert pitch, read from the voices), with the string's measured
+`dev`, the scale, and concert pitch), with the string's measured
 aftersound decay for a medium strike.
 
+- **Scales** (the kit's, API.md §4c). Each free string is tuned to its key's pitch in the scale, at the next host
+  block after it changes. A key also has a **string** (`strOf`), where its tone, decay, damper and stretch come
+  from, for the voice and the bank. It's the key's own, moved by the scale's few cents, unless the scale puts the
+  key over a semitone away: in 19 equal steps key 79 sounds C5, so it plays C5's string, not G5's slackened by
+  seven semitones. Key maps, the key's own noises and which key is held stay with the key. `tools/measure/scales.py`.
+- **Concert pitch** is A4 Tuning with the modulation all voices share (a Global LFO), in steps of half a cent while
+  it moves. One voice's own vibrato doesn't reach the free strings, nor does a multi's Tune (the kit doesn't tell
+  `processGlobal`).
 - **Free and driven.** A string is free when its damper is up: the pedal is
   down, its key is held, or it's above the top damper. A free string that
   isn't sounding as a voice of its own is **driven by everything the piano
@@ -2316,7 +2324,7 @@ makes the piano right in one (Voices, dampers and the rest: a note's level; Spac
   every voice already). A link sets the parameter, so a linked multi renders byte for byte as one
   with the same values in its patches. The list's order is permanent: each is a host parameter
   (`mix.link.<id>`); add only at its end.
-- **Start-up**: eight engines are prepared whether or not they're in use. What they can share they do: the
+- **Start-up**: the kit prepares a part when a layout first uses it. What parts can share they do: the
   reverb's spaces (Space, above), the noise bands, the unpacked strikes and, in the browser, the
   components' pool (Memory and size, below).
 
@@ -2338,10 +2346,10 @@ None of this changes a sample: the renders are byte-identical with and without i
 - **The reverb tails' energy**, which sets each space's level, is kept for 44.1 and 48 kHz (`kTailEnergy`,
   `src/Reverb.h`) rather than measured at every start. It is used only while the space's own numbers match; after
   changing one, build with `-DREVERB_MEASURE` and paste what it prints.
-- **The browser's engine**, 48 kHz: 105 MB of WebAssembly memory (346 before), a 12.0 MB module (17.7; 9.4 against 13.5
-  gzipped), a 16.2 MB page (23.7). Starting it takes 0.20 s in Chromium against 0.24 s. A piano is 1.0-1.3 MB of the
-  module and about 2.5 MB of memory; a microphone position about 1 MB. Most of what is left is eight parts' worth of
-  voices, reverb networks and the kit's own state.
+- **The browser's engine**, 48 kHz: 64 MB of WebAssembly memory for one part, about 6 MB more for each further part when it's first
+  used (all eight took 346 MB at once before the pool and the kit's parts on demand), a 12.1 MB module (17.7 before; 9.5
+  against 13.5 gzipped), a 16.6 MB page (23.7). A piano is 1.0-1.3 MB of the
+  module and about 2.5 MB of memory; a microphone position about 1 MB.
 
 ## What isn't modelled (yet)
 

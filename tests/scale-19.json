@@ -1,0 +1,98 @@
+{
+ "patch": {
+  "synthkit": 1,
+  "synth": "piano",
+  "patchVersion": 2,
+  "name": "scale-19",
+  "params": {
+   "space.room": 0
+  },
+  "custom": {
+   "sk.scale": {
+    "slots": [
+     {
+      "root": 0,
+      "scale": "19 equal steps"
+     }
+    ]
+   }
+  }
+ },
+ "length": 5.2,
+ "events": [
+  {
+   "t": 0.0,
+   "on": 41,
+   "vel": 90
+  },
+  {
+   "t": 0.3,
+   "on": 60,
+   "vel": 90
+  },
+  {
+   "t": 0.5,
+   "off": 41
+  },
+  {
+   "t": 0.6,
+   "on": 66,
+   "vel": 90
+  },
+  {
+   "t": 0.8,
+   "off": 60
+  },
+  {
+   "t": 0.8999999999999999,
+   "on": 71,
+   "vel": 90
+  },
+  {
+   "t": 1.1,
+   "off": 66
+  },
+  {
+   "t": 1.2,
+   "on": 79,
+   "vel": 90
+  },
+  {
+   "t": 1.4,
+   "off": 71
+  },
+  {
+   "t": 1.5,
+   "on": 98,
+   "vel": 90
+  },
+  {
+   "t": 1.7,
+   "off": 79
+  },
+  {
+   "t": 1.7999999999999998,
+   "on": 60,
+   "vel": 90
+  },
+  {
+   "t": 2.0,
+   "off": 98
+  },
+  {
+   "t": 2.3,
+   "off": 60
+  }
+ ],
+ "expect": {
+  "soundBy": 0.02,
+  "silentAfter": 4.8,
+  "limiterBelow": 1,
+  "levelAt": [
+   {
+    "t": 2.2,
+    "above": -48
+   }
+  ]
+ }
+}

@@ -120,7 +120,7 @@ updates the numbers it changes, in the one place they live.
   Grand (a Steinway D, `steinwayd`, its lip mic pair). The engine reads every
   measured table through a `piano_data::Instrument` (`src/PianoCommon.h`, `src/Instruments.h`): the
   synth's `inst` (per host block), each voice's `vd` (per strike). Each piano adds ~1.6 MB to the
-  page, each further microphone position 1.4 MB (16.2 MB with six pianos, three positions and the modelled ones).
+  page, each further microphone position 1.4 MB (16.6 MB with six pianos, three positions and the modelled ones).
 - Tools open recordings through `tools/piano_source.py` and take any set's directory (`--sal`
   too). A piano with fewer layers is measured at its own and spread over the engine's 16 by
   `make_header.py` (`virtual`); the measurement scripts number layers as the engine does
@@ -265,6 +265,10 @@ Descriptions and numbers are in docs/MODEL.md under each part's name.
   aftersound (it overshoots the bass first); a kick from each strike to every free string closed
   the free strings' gap above E6 but moved no pedal ratio, so it was dropped; piano-model's
   two-way coupling falls short the same way.
+- **Scales** (the kit's, API.md §4c; MODEL.md, Sympathetic resonance): two numbers per note. `note` is the key (key maps,
+  what's held, its noises, `sounding`); `str` / `strOf[key]` is the string it plays: every measured table, the stretch and
+  the damper are read by that. `tune` returns only the piano's own offset. After touching either, run
+  `tools/measure/scales.py`.
 - **Velocity**: `Piano::velocityMap` is the one place velocity becomes tone layer and level; the
   strike and the page's graph (`ui/custom.js`, messages `vel.query` / `vel.point` / `vel.note`)
   both use it.
