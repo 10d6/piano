@@ -836,6 +836,8 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
     with the piano's Instrument: every table of its own, and mech_from's mechanical noises."""
     import os
     import numpy as np
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (python3 -I leaves the script's folder out)
+    import strike_code
     have = os.path.exists(path)
     z = dict(np.load(path)) if have else None
     if have and virtual and z["shelf"].shape[1] != 16:   # measured at fewer layers: spread over the 16
@@ -884,14 +886,10 @@ def write_strike(path, key_list, out_path, data_name, name, mech_from, source, v
             o.write("constexpr short strikePeak[kStrikes][2][kStrikeLen / kStrikeBlock] = {\n")
             for d in peak.astype(int):
                 o.write("  {" + ", ".join("{" + ",".join(map(str, ch)) + "}" for ch in d) + "},\n")
-            o.write("};\nconstexpr signed char strikePacked[kStrikes][2][kStrikeLen] = {\n")
-            for d in packed:
-                o.write("  {" + ", ".join("{" + ",".join(map(str, ch)) + "}" for ch in d) + "},\n")
+            o.write("};\n" + strike_code.text_of(packed, peak.astype(int)))
         else:
-            o.write("constexpr short strikeData[kStrikes][2][kStrikeLen] = {\n")
-            for d in (z["data"] if have else [np.zeros((2, 1), np.int16)]):
-                o.write("  {" + ", ".join("{" + ",".join(str(int(v)) for v in ch) + "}" for ch in d) + "},\n")
-        o.write("};\n\n")
+            o.write(strike_code.text_of(z["data"] if have else np.zeros((1, 2, 1), np.int16)))
+        o.write("\n")
         m = f"{mech_from}::" if mech_from else ""
         o.write(f"// the {name}, as the engine reads it (src/Instruments.h)\n")
         o.write("constexpr Instrument instrument{\n"

@@ -41,6 +41,7 @@
 #include "Modelled.h"
 #include "Reverb.h"
 #include "Simd.h"
+#include "StrikeCode.h"
 
 #ifndef BY_FREQUENCY
 #define BY_FREQUENCY 0.f   // an experiment, off: inconclusive on held-out keys, which are at their limit anyway (docs/TESTING.md, neighbour.py)
@@ -423,10 +424,64 @@ inline void addTo(Buffer& out, int frames, Step&& step) {
 }
 
 struct Piano;
+struct PianoVoice;
+
+// Where the voices' components live: a pool, lent out in blocks of whole units. A voice can need kCapacity
+// components, but all of them together far fewer, so room for the most in every voice (two slots a note, in
+// each of a multi's eight parts) was 250 MB, nearly all of it never used. A pedalled glissando over the
+// whole keyboard takes 9 000, all 88 keys struck at full force at once 40 000 for a moment (docs/MODEL.md, Memory).
+// Allocated in prepare; take, give and grow only move marks and copy components, so a strike may call them.
+struct ComponentPool {
+  static constexpr int kUnit = 64;
+  static constexpr int kUnits = 2048;
+  static constexpr int kSize = kUnit * kUnits;
+  // struct of arrays over the whole pool, so a voice's block is the same offset into each
+  // (what each holds: PianoVoice, components)
+  alignas(32) float re[kSize], im[kSize], pr[kSize], pi[kSize], wl[kSize], wrr[kSize], wri[kSize];
+  float ratio[kSize], offset[kSize], centre[kSize], decay[kSize], extra[kSize], damp[kSize], gPrev[kSize];
+  short mid[kSize];
+  unsigned char pnum[kSize];
+  bool freeStr[kSize];
+  PianoVoice* owner[kUnits] = {};
+  long long clock = 0;              // control blocks so far, every part's
+  static constexpr long long kIdle = 2048;   // a voice that hasn't rendered for this long has been ended (well over a host block's worth, all parts')
+
+  // The browser's build has one thread, so a page's parts share one pool. Elsewhere hosts play instances on
+  // threads of their own: each synth has its own (and the system only backs the pages it touches).
+  static std::shared_ptr<ComponentPool> make() {
+#ifdef __wasi__
+    static std::shared_ptr<ComponentPool> one(new ComponentPool);
+    return one;
+#else
+    return std::shared_ptr<ComponentPool>(new ComponentPool);
+#endif
+  }
+
+  bool isFree(int at, int units) const {
+    for (int k = 0; k < units; ++k)
+      if (owner[at + k]) return false;
+    return true;
+  }
+  // A free run of `units` (a power of two, at a multiple of itself), or −1. Beside a taken one where there
+  // is one, so the pool's wider runs stay whole.
+  int take(PianoVoice* v, int units) {
+    int found = -1;
+    for (int at = 0; at < kUnits; at += units) {
+      if (!isFree(at, units)) continue;
+      if (found < 0) found = at;
+      if (units < kUnits && !isFree(at ^ units, units)) { found = at; break; }
+    }
+    if (found >= 0)
+      for (int k = 0; k < units; ++k) owner[found + k] = v;
+    return found;
+  }
+  void give(int at, int units) {
+    for (int k = 0; k < units; ++k) owner[at + k] = nullptr;
+  }
+};
 
 struct PianoVoice : Voice {
   explicit PianoVoice(Piano& s) : synth(s) {
-    for (float& g : gPrev) g = 1;
     for (float& g : pnGain) g = 1;
   }
   void prepare(const PrepareInfo& info) override { sr = static_cast<float>(info.sampleRate); }
@@ -447,6 +502,9 @@ struct PianoVoice : Voice {
   bool touchBlock(VoiceContext& ctx);
   bool listenBlock(VoiceContext& ctx);
   void cull();
+  bool room(int more);   // makes sure `more` components fit after count, moving to a bigger block if need be
+  void bind(int unitAt, int units);
+  void giveBack();
   void arpBlock(VoiceContext& ctx, int frames, int pattern);
   void arpSequence(int scale, int lo, int hi, bool octaves);
 
@@ -470,22 +528,25 @@ struct PianoVoice : Voice {
   float dampDelayMs = 0;   // when the damper lands after key-up (ms), set at the strike
   bool arpVoice = false;   // started by the kit's arpeggiator or sequencer (StartInfo::arp)
 
-  // components (struct of arrays, so the inner loop vectorises)
-  alignas(32) float re[kCapacity], im[kCapacity];   // state: amplitude and phase
-  alignas(32) float pr[kCapacity], pi[kCapacity];   // pole: radius · e^{jω}
-  alignas(32) float wl[kCapacity], wrr[kCapacity], wri[kCapacity];  // to left / right
-  float ratio[kCapacity];     // frequency / the key's pitch
-  float offset[kCapacity];    // beat offset (Hz), scaled by the unison setting
-  float centre[kCapacity];    // where Unison spreads the offset from (Hz): its partial's sustained frequency
-  float decay[kCapacity];     // natural decay (dB/s, negative), scaled by Sustain
-  float extra[kCapacity];     // extra decay not scaled by Sustain (dB/s, positive): the onset twins
-  float damp[kCapacity];      // extra decay with the damper down (dB/s, positive)
+  // components (struct of arrays, so the inner loop vectorises), in a block of the synth's pool
+  // (ComponentPool): `capacity` of them, none while the voice is silent
+  int capacity = 0, unitAt = 0;
+  long long lastRender = 0;   // the pool's clock when it last rendered
+  float *re = nullptr, *im = nullptr;   // state: amplitude and phase
+  float *pr = nullptr, *pi = nullptr;   // pole: radius · e^{jω}
+  float *wl = nullptr, *wrr = nullptr, *wri = nullptr;  // to left / right
+  float *ratio = nullptr;     // frequency / the key's pitch
+  float *offset = nullptr;    // beat offset (Hz), scaled by the unison setting
+  float *centre = nullptr;    // where Unison spreads the offset from (Hz): its partial's sustained frequency
+  float *decay = nullptr;     // natural decay (dB/s, negative), scaled by Sustain
+  float *extra = nullptr;     // extra decay not scaled by Sustain (dB/s, positive): the onset twins
+  float *damp = nullptr;      // extra decay with the damper down (dB/s, positive)
 
   // The partial arpeggiator (arp.*): each component's output gain, ramped across the control
   // block from gPrev to its partial's pnGain. It scales what the component sends to the mics, not
   // its state, so a partial comes back to exactly its natural level when its step has passed.
-  unsigned char pnum[kCapacity];   // the partial number each component belongs to
-  float gPrev[kCapacity];          // its output gain at the end of the last block (1 when idle)
+  unsigned char* pnum = nullptr;   // the partial number each component belongs to
+  float* gPrev = nullptr;          // its output gain at the end of the last block (1 when idle)
   float pnGain[kMaxPartials + 1];  // per partial number, this block's target gain
   int curPn = 0;                   // the partial strike() is adding
   bool gainsLive = false;          // gains differ from 1 (or are ramping back): the slower path
@@ -510,7 +571,7 @@ struct PianoVoice : Voice {
   // their own (freeStr) that the preparation doesn't touch; freeNext marks the ones addOne makes
   float freeShare = 0;
   bool freeNext = false;
-  bool freeStr[kCapacity] = {};
+  bool* freeStr = nullptr;
   float lastTouchPress = 0, lastTouchPoint = -1, lastTouchWidth = -1;
   bool lastTouchSnap = false;
 
@@ -525,7 +586,7 @@ struct PianoVoice : Voice {
   // Restrike (string.restrike): which measured mode a component is (its index in D.modes + 1),
   // so a new strike can add itself to the vibration already there; 0 for the rest (onset twins,
   // the soft pedal's copies, partials without modes), −1 for what a strike has left to fade
-  short mid[kCapacity] = {};
+  short* mid = nullptr;
   short tagNext = 0;
   float centreNext = 0;   // the centre the next components take (addOne)
   float feltKeep[kMaxPartials + 1] = {};
@@ -753,6 +814,8 @@ struct Piano : Synth {
     return m ? m : piano;
   }
 
+  std::shared_ptr<ComponentPool> pool;   // the voices' components (prepare)
+
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
 
   // The recording's stretch tuning, scaled by Stretch.
@@ -891,21 +954,43 @@ struct Piano : Synth {
 
   void prepare(const PrepareInfo& info) override {
     sr = static_cast<float>(info.sampleRate);
+    if (!pool) pool = ComponentPool::make();
     for (short& v : modeSlot) v = -1;
     for (float& g : noteGain) g = 1.f;
     arpOn = info.param("arp.on");
     halfPedal = info.param("sk.halfPedal");
     reverb.prepare(sr);
+    pd::unpackStrikes();
     modelled = &pd::ModelledPositions::shared();
+    buildBank();
+    for (int c = 0; c < 2; ++c)
+      for (int b = 0; b < pd::kNoiseBands; ++b) bandRng[c][b].seed(0x51ed270bu + 977u * static_cast<unsigned>(b + 16 * c));
+    std::copy_n(sharedBands(info.sampleRate).bands, pd::kNoiseBands, bands);
+  }
+
+  // The bands depend only on the sample rate: worked out once per process (a page has eight parts, and
+  // measuring the noise took each of them 20 ms at start-up), as the reverb's spaces are (Reverb.h).
+  struct BandSet {
+    double sampleRate = 0;
+    Band bands[pd::kNoiseBands];
+  };
+  static const BandSet& sharedBands(double sampleRate) {
+    static std::vector<std::unique_ptr<BandSet>> made;
+#ifndef __wasi__   // (the browser's build has one thread)
+    static std::mutex m;
+    std::lock_guard<std::mutex> lock(m);   // prepare only, never on the audio thread
+#endif
+    for (auto& p : made)
+      if (p->sampleRate == sampleRate) return *p;
+    made.push_back(std::make_unique<BandSet>());
+    made.back()->sampleRate = sampleRate;
+    Band(&bands)[pd::kNoiseBands] = made.back()->bands;
+    const float sr = static_cast<float>(sampleRate);
     // The noise bands' normalisation below draws from this generator after the old room's impulse
     // (1.6 s of two noise channels) did: keep those draws, so the dry piano stays bit-identical.
     dsp::Rng rng;
     rng.seed(0x9e3779b9u);
-    for (int i = 0, len = static_cast<int>(1.6 * info.sampleRate); i < 2 * len; ++i) rng.bipolar();
-    buildBank();
-    for (int c = 0; c < 2; ++c)
-      for (int b = 0; b < pd::kNoiseBands; ++b) bandRng[c][b].seed(0x51ed270bu + 977u * static_cast<unsigned>(b + 16 * c));
-
+    for (int i = 0, len = static_cast<int>(1.6 * sampleRate); i < 2 * len; ++i) rng.bipolar();
     for (int b = 0; b < pd::kNoiseBands; ++b) {
       Band& bd = bands[b];
       float fc = pd::kNoiseBandLow[b] * 1.41421356f;
@@ -936,6 +1021,7 @@ struct Piano : Synth {
       }
       bd.norm = static_cast<float>(1.0 / std::sqrt(var / n));
     }
+    return *made.back();
   }
 
   // one sample of a band: identical band-pass stages (transposed direct form II; b1 = 0, b2 = −b0)
@@ -1714,6 +1800,7 @@ struct Piano : Synth {
   }
 
   void processGlobal(GlobalContext& ctx, Buffer& io) override {
+    ++pool->clock;
     arpDampers();
     renderBody(io);
     renderBank(ctx, io);
@@ -1763,7 +1850,7 @@ void PianoVoice::add(float amp, float decayDb, float rat, float offHz, float pha
   int each = onset > 0 ? 2 : 1;
   // Free (Key maps): the strings without the object take their share as a copy of their own
   int copies = freeShare > 0 ? 2 : 1;
-  if (count + copies * each * (back != 0 ? 2 : 1) > kCapacity) return;
+  if (!room(copies * each * (back != 0 ? 2 : 1))) return;
   short tag = tagNext;
   for (int c = 0; c < copies; ++c) {
     float sh = copies == 1 ? 1.f : c == 0 ? 1.f - freeShare : freeShare;
@@ -2585,7 +2672,7 @@ void PianoVoice::strike(VoiceContext& ctx, float vel) {
       if (mid[i] > 0) synth.modeSlot[mid[i] - 1] = -1;
       if (mid[i] >= 0) {
         float k = feltKeep[pnum[i]];
-        if (count < kCapacity && (re[i] * re[i] + im[i] * im[i]) * k * k > 1e-8f) {
+        if ((re[i] * re[i] + im[i] * im[i]) * k * k > 1e-8f && room(1)) {
           int c = count++;
           re[c] = re[i] * k; im[c] = im[i] * k; pr[c] = pr[i]; pi[c] = pi[i];
           wl[c] = wl[i]; wrr[c] = wrr[i]; wri[c] = wri[i];
@@ -2993,6 +3080,58 @@ bool PianoVoice::listenBlock(VoiceContext& ctx) {
   return true;
 }
 
+void PianoVoice::bind(int at, int units) {
+  ComponentPool& P = *synth.pool;
+  unitAt = at;
+  capacity = units * ComponentPool::kUnit;
+  const int o = at * ComponentPool::kUnit;
+  re = P.re + o; im = P.im + o; pr = P.pr + o; pi = P.pi + o; wl = P.wl + o; wrr = P.wrr + o; wri = P.wri + o;
+  ratio = P.ratio + o; offset = P.offset + o; centre = P.centre + o; decay = P.decay + o; extra = P.extra + o;
+  damp = P.damp + o; gPrev = P.gPrev + o; mid = P.mid + o; pnum = P.pnum + o; freeStr = P.freeStr + o;
+}
+
+void PianoVoice::giveBack() {
+  if (capacity > 0) synth.pool->give(unitAt, capacity / ComponentPool::kUnit);
+  capacity = 0;
+}
+
+bool PianoVoice::room(int more) {
+  const int need = count + more;
+  if (need <= capacity) return true;
+  if (need > kCapacity) return false;
+  ComponentPool& P = *synth.pool;
+  int units = std::max(capacity / ComponentPool::kUnit, 1);
+  while (units * ComponentPool::kUnit < need) units *= 2;
+  int at = P.take(this, units);
+  while (at < 0) {   // full: voices the kit ended while they still sounded keep theirs for a strike to come; the oldest goes
+    PianoVoice* idle = nullptr;
+    for (PianoVoice* v : P.owner)
+      if (v && v != this && v->lastRender + ComponentPool::kIdle < P.clock && (!idle || v->lastRender < idle->lastRender)) idle = v;
+    if (!idle) return false;
+    idle->count = 0;
+    idle->giveBack();
+    at = P.take(this, units);
+  }
+  const float *re0 = re, *im0 = im, *pr0 = pr, *pi0 = pi, *wl0 = wl, *wrr0 = wrr, *wri0 = wri, *ratio0 = ratio, *offset0 = offset,
+              *centre0 = centre, *decay0 = decay, *extra0 = extra, *damp0 = damp, *gPrev0 = gPrev;
+  const short* mid0 = mid;
+  const unsigned char* pnum0 = pnum;
+  const bool* freeStr0 = freeStr;
+  const int had = capacity, hadAt = unitAt;
+  bind(at, units);
+  if (count > 0) {
+    std::copy_n(re0, count, re); std::copy_n(im0, count, im); std::copy_n(pr0, count, pr); std::copy_n(pi0, count, pi);
+    std::copy_n(wl0, count, wl); std::copy_n(wrr0, count, wrr); std::copy_n(wri0, count, wri);
+    std::copy_n(ratio0, count, ratio); std::copy_n(offset0, count, offset); std::copy_n(centre0, count, centre);
+    std::copy_n(decay0, count, decay); std::copy_n(extra0, count, extra); std::copy_n(damp0, count, damp);
+    std::copy_n(gPrev0, count, gPrev); std::copy_n(mid0, count, mid); std::copy_n(pnum0, count, pnum);
+    std::copy_n(freeStr0, count, freeStr);
+  }
+  std::fill(gPrev + count, gPrev + capacity, 1.f);   // (the padding's gains: always finite)
+  if (had > 0) P.give(hadAt, had / ComponentPool::kUnit);
+  return true;
+}
+
 void PianoVoice::cull() {
   // Finished: the whole voice is below kVoiceEndDb (each component's gains to the two mics are
   // normalised around 1, so |z|² summed is close to the output power)
@@ -3026,6 +3165,7 @@ void PianoVoice::cull() {
 
 void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
   const pd::Instrument& D = *vd;
+  lastRender = synth.pool->clock;
   if (arpVoice && !damped && note >= 0) synth.arpUp[note & 127] = true;   // holds its damper up
   struckFrom = -1;
   if (pending) {
@@ -3138,6 +3278,11 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     store(re + c, r0); store(re + c + 4, r1); store(im + c, m0); store(im + c + 4, m1);
   }
   cull();
+  if (count == 0) giveBack();
+  while (capacity > ComponentPool::kUnit && count <= capacity / 2) {   // the strike's passing parts are gone: half the block goes back, in place
+    capacity /= 2;
+    synth.pool->give(unitAt + capacity / ComponentPool::kUnit, capacity / ComponentPool::kUnit);
+  }
   synth.compsNow += count;
   if (count > 0 && note >= 0 && note < 128) {
     synth.sounding[note] = true;

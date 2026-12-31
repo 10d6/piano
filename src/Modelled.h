@@ -88,7 +88,17 @@ class ModelledPositions {
       for (int l = 0; l < kLayers; ++l)
         for (int c = 0; c < 2; ++c) out.push_back(turned(own[i][l][c], t[c]));
     };
-    m.levels.reserve(per * static_cast<std::size_t>(P.nPartials));
+    // all sized first: growing them step by step left the browser's heap, which never shrinks, full of holes
+    const std::size_t np = per * static_cast<std::size_t>(P.nPartials), nk = per * static_cast<std::size_t>(kKeys * kNoiseBands),
+                      ns = 2 * per * static_cast<std::size_t>(P.nStrikes);
+    m.levels.reserve(np);
+    m.phases.reserve(np);
+    if (P.partialEarly) m.early.reserve(np);
+    m.noise.reserve(nk);
+    m.body.reserve(nk);
+    m.bodyDecay.reserve(static_cast<std::size_t>(kKeys * kNoiseBands));
+    m.strikeGain.reserve(ns);
+    m.strikeLevels.reserve(ns);
     m.modeLevels.assign(per * static_cast<std::size_t>(P.nModes), 0);
     m.modePhases.assign(per * static_cast<std::size_t>(P.nModes), 0);
     for (int i = 0; i < P.nPartials; ++i) {

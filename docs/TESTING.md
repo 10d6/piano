@@ -516,10 +516,15 @@ reverb (Hall, the default) costs about 2.6 % of a core natively; the Partial Arp
 when on; the recorded strike is about 9 % cheaper than the band noise it replaced. Healthy: the
 worst case no slower than main's on the same machine.
 
-**The page's size.** 23.7 MB with six pianos and the Steinway D's three further microphone positions (1.8 MB each; 18.0 MB before them): each adds 2.5-3 MB (its tables and its recorded
-strikes; the Salamander's are 1.3 MB, 22 keys × 2 mics × 0.3 s of 16-bit samples). One piano was
-4.6 MB, 2.9 MB before the recorded strike and 2.3 MB before the modes. Loading pianos on demand is
+**The page's size and memory** (MODEL.md, Memory and size). 16.2 MB with six pianos and the Steinway D's three further
+microphone positions: each piano adds about 1.6 MB, each position 1.4. Before the recorded strikes were packed it was
+23.7 MB. The engine takes 105 MB in the browser. After a change to voices, strikes or anything allocated in `prepare`,
+check both: the module's size, and `memory.buffer.byteLength` after `sk_prepare`. Loading pianos on demand is
 worth considering before adding more.
+
+**After a change to the components' pool**, compare with the base build under more than the tests play: all 88 keys at
+once at velocity 127 with the pedal down, repeated every 0.12 s, with Restrike and the soft pedal at 100 %, on
+each piano. The tests alone passed with a pool too small for that.
 
 ### The reverb: `tools/space.py`
 
